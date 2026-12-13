@@ -10,14 +10,18 @@ def test_pages_action_runs_pinned_public_core_image():
     # Marketplace requires root metadata; keep its contract and runtime identical.
     assert action == (PROJECT_ROOT / "action.yml").read_text(encoding="utf-8")
 
-    assert "using: docker" in action
+    assert "using: composite" in action
+    assert "docker run --rm" in action
+    assert "ALLURE_HISTORY_CORE_IMAGE: ${{ inputs.core-image }}" in action
+    assert '"$ALLURE_HISTORY_CORE_IMAGE" /usr/local/bin/allure-history-github publish-job' in action
     assert re.search(
-        r"docker://ghcr\.io/aleksandr-kotlyar/allure-history-core"
+        r"default: ghcr\.io/aleksandr-kotlyar/allure-history-core"
         r"(?::\d{4}\.\d+\.\d+)?@sha256:[0-9a-f]{64}",
         action,
     )
     assert "/usr/local/bin/allure-history-github" in action
-    assert "- publish-job" in action
+    assert "value: ${{ steps.report.outputs.report-url }}" in action
+    assert "value: ${{ steps.report.outputs.public-dir }}" in action
     assert "GITHUB_TOKEN: ${{ inputs.github-token }}" in action
     assert "  allure-version:\n" in action
     assert "    ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}" in action
@@ -33,6 +37,7 @@ def test_reusable_workflow_composes_its_own_action_and_pages():
     )
 
     assert "uses: $/pages\n" in workflow
+    assert "          core-image: ${{ inputs.core-image }}" in workflow
     assert "      allure-version:\n" in workflow
     assert "          allure-version: ${{ inputs.allure-version }}" in workflow
     assert "      group-path:\n" in workflow
@@ -59,7 +64,8 @@ def test_project_ci_dogfoods_local_action_and_reusable_workflow():
     assert "uses: ./pages\n" in workflow
     assert "uses: $/pages\n" in workflow
     assert "uses: ./.github/workflows/allure-history.yml" in workflow
-    assert "needs: [test_gate, action_smoke]" in workflow
+    assert "uses: ./s3\n" in workflow and "uses: ./s3-index\n" in workflow
+    assert "needs: [test_gate, action_smoke, s3_smoke]" in workflow.split("  release_action:", 1)[1]
     assert "github.event_name != 'pull_request' ||" in workflow
     assert "github.event.pull_request.head.repo.full_name == github.repository" in workflow
     assert "comment-pr: ${{ github.event_name == 'pull_request' }}" in workflow

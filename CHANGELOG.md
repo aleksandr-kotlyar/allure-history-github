@@ -2,33 +2,35 @@
 
 ## Unreleased
 
+## 2026.13.1
+
 ### Added
 
-- Optional `allure-version` input for Pages and S3 report generation. Only a
-  different Allure 2.x CLI version requires a download.
-- Explicit `/pages` action path for GitHub Pages publication, alongside `/s3`
-  and `/s3-index`; examples and the reusable workflow use `/pages`.
-- Docker action backed by a tested, immutable Core image from public GHCR.
-- Action outputs for the immutable report URL and generated Pages directory.
-- An isolated CI integration check that generates a real report and persists
-  history through the same action used by consumers and forks.
+- Publish reports directly to S3 with `/s3`, including history, retention,
+  `latest/` and optional PR comments. Preview navigation for an existing
+  archive with `/s3-index`. Set `publish: true` to apply changes.
+- Use `/pages` or the original root action for GitHub Pages. The reusable
+  workflow uses the Pages action from the same revision.
+- Set `group-path` on Pages or S3 to separate histories and retention.
+  Changing the path starts a new history without moving previous reports.
+- Select an exact Allure 2.x CLI with `allure-version`. All actions and the
+  reusable workflow also accept a trusted `core-image` override.
 
 ### Changed
 
-- CI now publishes reports and enables the existing PR comment update flow
-  for pull requests from branches in the same repository after checks pass.
-  Fork pull requests continue to run tests without publication.
-- The reusable workflow delegates report publishing to this repository's action
-  and keeps artifact downloads and GitHub Pages deployment as workflow steps.
-- Core is pinned by image digest in `action.yml`; callers no longer select a
-  source checkout with `core-ref`.
+- All actions default to Core `2026.13.0` with Allure CLI `2.46.2`. Set
+  `allure-version: "2.42.0"` to keep the previous CLI. Different versions
+  require Maven Central access. Invalid versions or failed downloads stop the job.
+- Pages now launches Docker from a composite action. Use a Linux AMD64 runner
+  with Docker and Bash. The existing root path, storage branch and outputs remain available.
+- Repository CI checks Pages history and S3 publication before release.
+  Same-repository PRs publish a report and update the PR comment after checks pass.
+  Fork PRs run checks without publication.
 
 ### Fixed
 
-- PR report links open the overview when there are no failed or broken tests,
-  and the categories page when either count is positive.
-- Re-running publication uses a Pages artifact named for the current attempt,
-  avoiding deployment failures caused by multiple artifacts with the same name.
+- PR report links open the overview for runs without failed or broken tests.
+- Re-running the Pages workflow uses a fresh artifact name per attempt.
 
 ## 2026.4.1 (2026-10-26)
 

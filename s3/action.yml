@@ -5,7 +5,7 @@ author: Aleksandr Kotlyar
 inputs:
   core-image:
     description: Tested Core runtime containing the S3 publish-job command.
-    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:9d1b29412f09f3fca24b31cc7e1caaa755c48e431b794f1ac2d9b15c23f30a04
+    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:67ba020499d2f30c5f8a6a53de5ef2c7e22413ac29f0421b86ef29a8031aeb0c
   s3-uri:
     description: Dedicated S3 prefix owned by this report tree.
     required: true
@@ -51,7 +51,7 @@ outputs:
     description: Published URL of this run's report.
     value: ${{ steps.publish.outputs.report-url }}
   public-dir:
-    description: Local restored and updated report tree.
+    description: Local snapshot, history and navigation for this publication.
     value: ${{ steps.publish.outputs.public-dir }}
 
 runs:

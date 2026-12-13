@@ -7,6 +7,9 @@ branding:
   color: green
 
 inputs:
+  core-image:
+    description: Tested Core image. Override only with a trusted compatible image.
+    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:67ba020499d2f30c5f8a6a53de5ef2c7e22413ac29f0421b86ef29a8031aeb0c
   github-token:
     description: Token with contents write permission for the report storage branch.
     default: ${{ github.token }}
@@ -43,27 +46,44 @@ inputs:
 
 outputs:
   report-url:
+    value: ${{ steps.report.outputs.report-url }}
     description: Immutable URL of this run's Allure report.
   public-dir:
+    value: ${{ steps.report.outputs.public-dir }}
     description: Generated Pages directory in the caller workspace.
 
 runs:
-  using: docker
-  # Custom report groups require the Core feature runtime until its next release.
-  # Tested Core commit 8637b26aa5972dcd216cc737205c28815e4d3d30.
-  image: docker://ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:9d1b29412f09f3fca24b31cc7e1caaa755c48e431b794f1ac2d9b15c23f30a04
-  args:
-    - /usr/local/bin/allure-history-github
-    - publish-job
-  env:
-    GITHUB_TOKEN: ${{ inputs.github-token }}
-    ALLURE_HISTORY_RESULTS_DIR: ${{ inputs.results-dir }}
-    ALLURE_HISTORY_JOB_ID: ${{ inputs.job-id }}
-    ENV: ${{ inputs.environment }}
-    ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}
-    ALLURE_HISTORY_GROUP_PATH: ${{ inputs.group-path }}
-    PAGES_BRANCH: ${{ inputs.pages-branch }}
-    REPORTS_TO_KEEP: ${{ inputs.reports-to-keep }}
-    PAGES_BASE_URL_INPUT: ${{ inputs.pages-base-url }}
-    ALLURE_HISTORY_COMMENT_PR: ${{ inputs.comment-pr }}
-    GITHUB_PR_NUMBER: ${{ inputs.pull-request-number }}
+  using: composite
+  steps:
+    - name: Build and persist Allure history
+      id: report
+      shell: bash
+      env:
+        ALLURE_HISTORY_CORE_IMAGE: ${{ inputs.core-image }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ALLURE_HISTORY_RESULTS_DIR: ${{ inputs.results-dir }}
+        ALLURE_HISTORY_JOB_ID: ${{ inputs.job-id }}
+        ENV: ${{ inputs.environment }}
+        ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}
+        ALLURE_HISTORY_GROUP_PATH: ${{ inputs.group-path }}
+        PAGES_BRANCH: ${{ inputs.pages-branch }}
+        REPORTS_TO_KEEP: ${{ inputs.reports-to-keep }}
+        PAGES_BASE_URL_INPUT: ${{ inputs.pages-base-url }}
+        ALLURE_HISTORY_COMMENT_PR: ${{ inputs.comment-pr }}
+        GITHUB_PR_NUMBER: ${{ inputs.pull-request-number }}
+      run: |
+        set -euo pipefail
+        args=()
+        while IFS= read -r name; do
+          case "$name" in
+            ALLURE_HISTORY_*|GIT_CONFIG_*|ENV|PAGES_BRANCH|REPORTS_TO_KEEP|PAGES_BASE_URL_INPUT)
+              args+=(--env "$name") ;;
+          esac
+        done < <(compgen -e)
+        docker run --rm --user "$(id -u):$(id -g)" \
+          --volume "$GITHUB_WORKSPACE:/github/workspace" --workdir /github/workspace \
+          --volume "$GITHUB_OUTPUT:/github/output" --env GITHUB_OUTPUT=/github/output \
+          --env HOME=/tmp --env GITHUB_TOKEN --env GITHUB_REPOSITORY --env GITHUB_RUN_ID \
+          --env GITHUB_REF_NAME --env GITHUB_HEAD_REF --env GITHUB_ACTION_REF --env GITHUB_WORKFLOW_REF \
+          --env GITHUB_API_URL --env GITHUB_SERVER_URL --env GITHUB_PR_NUMBER --env GITHUB_ALLURE_HISTORY_VERSION \
+          "${args[@]}" -- "$ALLURE_HISTORY_CORE_IMAGE" /usr/local/bin/allure-history-github publish-job

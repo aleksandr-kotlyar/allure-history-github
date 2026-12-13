@@ -20,15 +20,39 @@ def test_invalid_or_skipped_version(tag):
         release.check_version(tag, [])
 
 
-def test_all_default_pins_match_the_release(tmp_path, monkeypatch):
+PINS = ("action.yml", "pages/action.yml", "s3/action.yml", "s3-index/action.yml",
+        ".github/workflows/allure-history.yml")
+
+
+@pytest.mark.parametrize("changed", PINS)
+def test_all_default_pins_match_the_release(tmp_path, monkeypatch, changed):
     monkeypatch.chdir(tmp_path)
     digest = "sha256:" + "a" * 64
-    for name in ("action.yml", "pages/action.yml", "s3/action.yml"):
+    for name in PINS:
         path = Path(name)
-        path.parent.mkdir(exist_ok=True)
-        field = "default: " if name.startswith("s3/") else "image: docker://"
-        path.write_text(f"  {field}{release.IMAGE}@{digest}\n")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"  default: {release.IMAGE}@{digest}\n")
     release.check_pins(digest)
-    Path("s3/action.yml").write_text("  default: latest\n")
-    with pytest.raises(ValueError, match="s3/action.yml"):
+    Path(changed).write_text("  default: latest\n")
+    with pytest.raises(ValueError, match=changed):
         release.check_pins(digest)
+
+
+def test_checked_in_images_share_the_same_digest():
+    digest, = release.PIN.findall(Path("action.yml").read_text())
+    release.check_pins(digest)
+
+
+def test_release_notes_include_upgrade_instructions_and_core_pin(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = Path("release-notes/2026.13.1.md")
+    path.parent.mkdir()
+    with pytest.raises(FileNotFoundError):
+        release.release_notes("2026.13.1", "2026.13.0", "sha256:test")
+    path.write_text("   ")
+    with pytest.raises(ValueError, match="Missing"):
+        release.release_notes("2026.13.1", "2026.13.0", "sha256:test")
+    path.write_text("Upgrade instructions")
+    notes = release.release_notes("2026.13.1", "2026.13.0", "sha256:test")
+    assert notes.startswith("Upgrade instructions")
+    assert "/releases/2026.13.0" in notes and f"{release.IMAGE}@sha256:test" in notes

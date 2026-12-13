@@ -10,7 +10,7 @@ from urllib.request import urlopen
 
 IMAGE = "ghcr.io/aleksandr-kotlyar/allure-history-core"
 CORE = "https://gitlab.com/api/v4/projects/83324453"
-PIN = re.compile(rf"^ +(?:image: docker://|default: ){re.escape(IMAGE)}@(sha256:[0-9a-f]{{64}})$", re.M)
+PIN = re.compile(rf"^ +default: {re.escape(IMAGE)}@(sha256:[0-9a-f]{{64}})$", re.M)
 
 
 def check_version(tag, published):
@@ -27,9 +27,18 @@ def check_version(tag, published):
 
 
 def check_pins(digest):
-    for path in ("action.yml", "pages/action.yml", "s3/action.yml"):
+    for path in ("action.yml", "pages/action.yml", "s3/action.yml", "s3-index/action.yml",
+                 ".github/workflows/allure-history.yml"):
         if PIN.findall(Path(path).read_text()) != [digest]:
             raise ValueError(f"{path} must pin {IMAGE}@{digest}")
+
+
+def release_notes(tag, core, digest):
+    body = Path(f"release-notes/{tag}.md").read_text().strip()
+    if not body:
+        raise ValueError("Missing Action release notes")
+    link = f"https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/releases/{core}"
+    return f"{body}\n\nPowered by [Allure History Core {core}]({link})\n\n`{IMAGE}@{digest}`\n"
 
 
 def manifest_digest(tag):
@@ -51,6 +60,7 @@ def run():
     if release["tag_name"] != core or pin not in release["description"]:
         raise ValueError(f"GHCR digest does not match Core {core}")
     check_pins(digest)
+    notes = release_notes(tag, core, digest)
     alias = f"github-{tag}"
     tags = json.loads(subprocess.check_output(["skopeo", "list-tags", f"docker://{IMAGE}"]))["Tags"]
     if alias not in tags:
@@ -58,13 +68,11 @@ def run():
                         f"docker://{IMAGE}@{digest}", f"docker://{IMAGE}:{alias}"], check=True)
     if manifest_digest(alias) != digest:
         raise ValueError(f"{alias} points to a different Core image")
-    notes = (f"Action {tag} uses [Core {core}](https://gitlab.com/aleksandr-kotlyar/"
-             f"allure-history-core/-/releases/{core}).\n\n`{IMAGE}@{digest}`\n")
     print(notes)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         summary.write(notes)
     subprocess.run(["gh", "release", "create", tag, "--verify-tag", "--title", tag,
-                    "--generate-notes", "--notes", notes], check=True)
+                    "--notes", notes], check=True)
 
 
 if __name__ == "__main__":

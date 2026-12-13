@@ -34,7 +34,7 @@ for name in AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE AWS_WEB_IDENTITY_TOKEN_F
   fi
 done
 
-docker "${docker_args[@]}" --entrypoint sh "$ALLURE_HISTORY_CORE_IMAGE" -ec '
+docker "${docker_args[@]}" --entrypoint sh -- "$ALLURE_HISTORY_CORE_IMAGE" -ec '
   allure-history-s3 index \
     --s3-uri "$ALLURE_HISTORY_S3_URI" \
     --public-url "$ALLURE_HISTORY_S3_PUBLIC_URL" \
