@@ -18,6 +18,9 @@ inputs:
   environment:
     default: dev
     description: Default report environment folder.
+  allure-version:
+    description: Exact Allure CLI 2.x.y version. Leave empty to use the version bundled with Core.
+    default: ''
   group-path:
     default: ''
     description: Relative report group; empty uses environment/branch. Use GitHub expressions to build the path.
@@ -62,6 +65,7 @@ runs:
         ALLURE_HISTORY_S3_URI: ${{ inputs.s3-uri }}
         ALLURE_HISTORY_S3_PUBLIC_URL: ${{ inputs.public-url }}
         ALLURE_HISTORY_RESULTS_DIR: ${{ inputs.results-dir }}
+        ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}
         ALLURE_HISTORY_GROUP_PATH: ${{ inputs.group-path }}
         ALLURE_HISTORY_PUBLIC_TITLE: ${{ inputs.public-title }}
         ALLURE_HISTORY_JOB_ID: ${{ inputs.job-id }}

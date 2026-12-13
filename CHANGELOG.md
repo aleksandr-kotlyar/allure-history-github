@@ -4,6 +4,8 @@
 
 ### Added
 
+- Optional `allure-version` input for Pages and S3 report generation. Only a
+  different Allure 2.x CLI version requires a download.
 - Explicit `/pages` action path for GitHub Pages publication, alongside `/s3`
   and `/s3-index`; examples and the reusable workflow use `/pages`.
 - Docker action backed by a tested, immutable Core image from public GHCR.
