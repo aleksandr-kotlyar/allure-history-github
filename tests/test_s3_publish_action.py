@@ -33,13 +33,14 @@ def test_s3_action_passes_ci_context_credentials_grouping_and_outputs(tmp_path):
                 "AWS_SECRET_ACCESS_KEY": "synthetic-secret", "ALLURE_HISTORY_CORE_IMAGE": "core:test",
                 "ALLURE_HISTORY_S3_URI": "s3://reports/team with spaces", "ALLURE_HISTORY_GROUP_PATH": "project/browser/main",
                 "ALLURE_HISTORY_S3_PUBLIC_URL": "https://reports.test/base", "ALLURE_HISTORY_PUBLIC_TITLE": "Team reports",
+                "ALLURE_HISTORY_CLI_VERSION": "2.42.0",
                 "REPORTS_TO_KEEP": "2", "ENV": "dev", "DOCKER_LOG": str(tmp_path / "docker.json"),
                 "CLI_LOG": str(tmp_path / "cli.json")})
     result = subprocess.run(["bash", str(ROOT / "s3/run.sh")], env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     args = json.loads((tmp_path / "docker.json").read_text())
     for name in ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_OUTPUT", "GITHUB_TOKEN", "AWS_ACCESS_KEY_ID",
-                 "AWS_SECRET_ACCESS_KEY", "ALLURE_HISTORY_GROUP_PATH", "REPORTS_TO_KEEP", "ENV"):
+                 "AWS_SECRET_ACCESS_KEY", "ALLURE_HISTORY_GROUP_PATH", "ALLURE_HISTORY_CLI_VERSION", "REPORTS_TO_KEEP", "ENV"):
         assert name in args
     assert "synthetic-secret" not in " ".join(args)
     assert "synthetic-github-token" not in " ".join(args)
@@ -53,7 +54,8 @@ def test_s3_action_passes_ci_context_credentials_grouping_and_outputs(tmp_path):
 
 def test_s3_publisher_is_a_separate_action_with_generation_inputs():
     action = (ROOT / "s3/action.yml").read_text()
-    for name in ("results-dir", "group-path", "reports-to-keep", "job-id", "comment-pr", "report-url"):
+    assert "ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}" in action
+    for name in ("allure-version", "results-dir", "group-path", "reports-to-keep", "job-id", "comment-pr", "report-url"):
         assert f"  {name}:" in action
     assert "pages-branch:" not in action
     assert 'bash "$GITHUB_ACTION_PATH/run.sh"' in action

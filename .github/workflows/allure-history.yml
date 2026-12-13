@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: dev
+      allure-version:
+        description: Exact Allure CLI 2.x.y version. Leave empty to use the version bundled with Core.
+        required: false
+        type: string
+        default: ""
       group-path:
         description: Relative report group; empty uses environment/branch.
         required: false
@@ -84,6 +89,7 @@ jobs:
         uses: $/pages
         with:
           environment: ${{ inputs.environment }}
+          allure-version: ${{ inputs.allure-version }}
           group-path: ${{ inputs.group-path }}
           pages-branch: ${{ inputs.pages-branch }}
           reports-to-keep: ${{ inputs.reports-to-keep }}

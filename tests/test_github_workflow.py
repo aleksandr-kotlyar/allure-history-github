@@ -19,6 +19,8 @@ def test_pages_action_runs_pinned_public_core_image():
     assert "/usr/local/bin/allure-history-github" in action
     assert "- publish-job" in action
     assert "GITHUB_TOKEN: ${{ inputs.github-token }}" in action
+    assert "  allure-version:\n" in action
+    assert "    ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}" in action
     assert "  group-path:\n" in action
     assert "    ALLURE_HISTORY_GROUP_PATH: ${{ inputs.group-path }}" in action
     assert "report-url:" in action
@@ -31,6 +33,8 @@ def test_reusable_workflow_composes_its_own_action_and_pages():
     )
 
     assert "uses: $/pages\n" in workflow
+    assert "      allure-version:\n" in workflow
+    assert "          allure-version: ${{ inputs.allure-version }}" in workflow
     assert "      group-path:\n" in workflow
     assert "          group-path: ${{ inputs.group-path }}" in workflow
     assert "uses: actions/download-artifact@v8" in workflow

@@ -132,6 +132,7 @@ ensure that the workflow uses the action from the selected workflow version.
 | --- | --- | --- |
 | `results-dir` | `allure-results` | Results directory in the caller workspace. |
 | `environment` | `dev` | Report environment folder. |
+| `allure-version` | empty | Allure CLI version for Pages or S3, e.g. `2.42.0`. |
 | `group-path` | empty | Custom relative report group; otherwise `environment/branch-slug`. |
 | `pages-branch` | `gh-pages` | Persistent report/history storage branch. |
 | `reports-to-keep` | `30` | Snapshots retained per group. |
@@ -140,6 +141,12 @@ ensure that the workflow uses the action from the selected workflow version.
 | `github-token` | `github.token` | Token with `contents: write` for storage pushes. |
 | `comment-pr` | `false` | Enable a PR report comment; also requires `pull-requests: write`. |
 | `pull-request-number` | empty | PR number to comment on. |
+
+For Pages and S3 report generation, leave `allure-version` empty to use
+the bundled CLI. An exact `2.x.y` version different from the installed one
+requires access to Maven Central. Core verifies the download and uses it
+only for this report. Invalid versions and failed downloads stop publication.
+This input requires a Core image with `ALLURE_HISTORY_CLI_VERSION` support.
 
 The reusable workflow accepts the shared publishing inputs above, except
 `results-dir`, `job-id`, and `github-token`. Instead, it downloads
