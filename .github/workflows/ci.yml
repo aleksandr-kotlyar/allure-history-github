@@ -65,7 +65,7 @@ jobs:
           path: allure-results
 
       - name: Prepare isolated report storage
-        run: sudo git init --bare .action-smoke.git
+        run: git init --bare .action-smoke.git
 
       - name: Run this checkout's Pages action
         id: report
@@ -76,7 +76,7 @@ jobs:
           job-id: '1001'
 
       - name: Reset generated workspace for the next report
-        run: sudo rm -rf pages-worktree public
+        run: rm -rf pages-worktree public
 
       - name: Restore history through the workflow's Pages action reference
         id: next_report
@@ -91,7 +91,7 @@ jobs:
           REPORT_URL: ${{ steps.next_report.outputs.report-url }}
           PUBLIC_DIR: ${{ steps.next_report.outputs.public-dir }}
         run: |
-          sudo git --git-dir=.action-smoke.git cat-file -e action-smoke:public/index.html
+          git --git-dir=.action-smoke.git cat-file -e action-smoke:public/index.html
           python3 - <<'PY'
           import json
           import os
@@ -106,12 +106,95 @@ jobs:
           assert os.environ['REPORT_URL'].endswith('/job_1002/')
           PY
 
+  s3_smoke:
+    needs: test_gate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      AWS_ACCESS_KEY_ID: testing
+      AWS_SECRET_ACCESS_KEY: testing
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: allure-results
+          path: allure-results
+
+      - name: Start isolated S3 storage on the Docker bridge
+        run: |
+          docker run -d --rm --name moto -e S3_IGNORE_SUBDOMAIN_BUCKETNAME=true \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_DEFAULT_REGION \
+            -e AWS_ENDPOINT_URL_S3=http://127.0.0.1:5000 \
+            ghcr.io/getmoto/motoserver:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+          ip=$(docker inspect -f '{{.NetworkSettings.Networks.bridge.IPAddress}}' moto)
+          test -n "$ip"
+          echo "AWS_ENDPOINT_URL_S3=http://$ip:5000" >> "$GITHUB_ENV"
+          for _ in {1..30}; do
+            docker exec moto python -c 'import socket; socket.create_connection(("127.0.0.1", 5000), 1).close()' 2>/dev/null && break
+            sleep 1
+          done
+          docker exec moto python -c 'import boto3; boto3.client("s3").create_bucket(Bucket="reports")'
+
+      - name: Publish the first snapshot
+        uses: ./s3
+        with:
+          s3-uri: s3://reports/team/project
+          public-url: https://reports.example.test/team/project
+          group-path: dev/main
+          reports-to-keep: '1'
+          job-id: '1001'
+
+      - name: Discard local history before the next publication
+        run: mv allure-s3 "$RUNNER_TEMP/first-snapshot" && rm -rf allure-results/history
+
+      - name: Restore history and publish with the requested CLI
+        uses: ./s3
+        id: report
+        with:
+          s3-uri: s3://reports/team/project
+          public-url: https://reports.example.test/team/project
+          group-path: dev/main
+          reports-to-keep: '1'
+          job-id: '1002'
+          allure-version: '2.42.0'
+
+      - name: Preview navigation for the published reports
+        uses: ./s3-index
+        id: navigation
+        with:
+          s3-uri: s3://reports/team/project
+          public-url: https://reports.example.test/team/project
+
+      - name: Verify the stored report, history, latest link, retention and preview
+        env:
+          REPORT_URL: ${{ steps.report.outputs.report-url }}
+          PUBLIC_DIR: ${{ steps.report.outputs.public-dir }}
+          PLAN: ${{ steps.navigation.outputs.plan-path }}
+        run: |
+          test "$REPORT_URL" = https://reports.example.test/team/project/dev/main/job_1002/
+          test -s "$PUBLIC_DIR/dev/main/job_1002/index.html"
+          test -s "$PLAN"
+          docker exec -i moto python - <<'PY'
+          import boto3, json
+          s3 = boto3.client("s3")
+          prefix = "team/project/dev/main/"
+          def read(key):
+              return s3.get_object(Bucket="reports", Key=prefix + key)["Body"].read()
+          assert b"'allureVersion': '2.42.0'" in read("job_1002/index.html")
+          assert b"../job_1002/" in read("latest/index.html")
+          trend = json.loads(read("history/history-trend.json"))
+          assert [item["buildOrder"] for item in trend] == [1002, 1001]
+          assert not s3.list_objects_v2(Bucket="reports", Prefix=prefix + "job_1001/")["KeyCount"]
+          PY
+
   publish_allure_history:
     if: >-
       github.ref_type != 'tag' &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
-    needs: [test_gate, action_smoke]
+    needs: [test_gate, action_smoke, s3_smoke]
     uses: ./.github/workflows/allure-history.yml
     with:
       allure-results-artifact: allure-results
@@ -125,7 +208,7 @@ jobs:
   release_action:
     name: Release Action YYYY.CORE.N
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'aleksandr-kotlyar/allure-history-github'
-    needs: [test_gate, action_smoke]
+    needs: [test_gate, action_smoke, s3_smoke]
     runs-on: ubuntu-24.04
     concurrency: action-version
     permissions:

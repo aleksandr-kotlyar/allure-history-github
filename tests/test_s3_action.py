@@ -92,7 +92,11 @@ def test_invalid_publish_value_fails_before_docker_is_called(tmp_path):
 def test_separate_action_defaults_to_preview_without_pages_permissions():
     action = (ROOT / "s3-index/action.yml").read_text()
     assert "  publish:\n" in action and "    default: 'false'" in action
-    assert "  core-image:\n" in action and "    required: true" in action
+    image = action.split("  core-image:\n")[1].split("  s3-uri:")[0]
+    assert "required: true" not in image
+    assert "default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:" in image
+    assert "ALLURE_HISTORY_CORE_IMAGE: ${{ inputs.core-image }}" in action
+    assert "  s3-uri:" in action and "  public-url:" in action
     assert "  show-intro:\n" in action
     assert "pages:" not in action and "github-token:" not in action
     assert 'bash "$GITHUB_ACTION_PATH/run.sh"' in action

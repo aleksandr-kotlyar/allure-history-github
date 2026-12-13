@@ -4,8 +4,8 @@ author: Aleksandr Kotlyar
 
 inputs:
   core-image:
-    description: Immutable Core image containing allure-history-s3; the current Pages image does not include it.
-    required: true
+    description: Tested Core image for S3 navigation. Override only with a trusted compatible image.
+    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:67ba020499d2f30c5f8a6a53de5ef2c7e22413ac29f0421b86ef29a8031aeb0c
   s3-uri:
     description: S3 bucket or prefix containing existing Allure reports.
     required: true

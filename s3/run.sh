@@ -28,7 +28,7 @@ if [[ "${GITHUB_OUTPUT:-}" = /* ]]; then
   docker_args+=(--volume "$GITHUB_OUTPUT:$GITHUB_OUTPUT")
 fi
 
-docker "${docker_args[@]}" --entrypoint sh "$ALLURE_HISTORY_CORE_IMAGE" -ec '
+docker "${docker_args[@]}" --entrypoint sh -- "$ALLURE_HISTORY_CORE_IMAGE" -ec '
   allure-history-s3 publish-job --provider github \
     --s3-uri "$ALLURE_HISTORY_S3_URI" \
     --public-url "$ALLURE_HISTORY_S3_PUBLIC_URL" \

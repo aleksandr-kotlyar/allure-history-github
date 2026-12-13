@@ -5,16 +5,18 @@ Choose the action by its path:
 
 | Destination | Action path |
 | --- | --- |
-| GitHub Pages | `aleksandr-kotlyar/allure-history-github/pages@REF` |
-| S3 | `aleksandr-kotlyar/allure-history-github/s3@REF` |
-| Navigation for existing S3 reports | `aleksandr-kotlyar/allure-history-github/s3-index@REF` |
+| GitHub Pages | `aleksandr-kotlyar/allure-history-github/pages@2026.13.1` |
+| S3 | `aleksandr-kotlyar/allure-history-github/s3@2026.13.1` |
+| Navigation for existing S3 reports | `aleksandr-kotlyar/allure-history-github/s3-index@2026.13.1` |
 
-Use a commit or release tag containing the selected action directory for `REF`.
-Release `2026.4.1` predates these paths. S3 inputs are documented in
-[`s3/action.yml`](s3/action.yml) and [`s3-index/action.yml`](s3-index/action.yml).
+The root action remains an alias for `/pages`. To upgrade from `2026.4.1`,
+change the tag and keep the existing Pages branch. All three actions use
+Core `2026.13.0` and require Docker on a Linux AMD64 runner. Use
+`core-image` only with a trusted compatible image, preferably pinned by digest.
+It runs with the credentials supplied to the action.
 
-The examples below use GitHub Pages. Fork this repository as a working example,
-add the Pages action to your own job, or call the complete publishing workflow.
+For S3, see [publish a report](#publish-a-report-to-s3) or
+[preview navigation](#preview-navigation-for-existing-s3-reports).
 
 Report generation, history, retention, and indexes come from
 [Allure History Core](https://github.com/aleksandr-kotlyar/allure-history-core).
@@ -52,8 +54,7 @@ repository if an existing Pages site must be preserved.
 
 ## Add the Pages action to an existing job
 
-Replace `RELEASE_TAG` with a release containing `pages/action.yml`. Your test
-requirements must include `allure-pytest` to produce `allure-results`.
+For pytest, include `allure-pytest` in your test requirements to produce `allure-results`.
 
 ```yaml
 name: Test And Publish
@@ -82,7 +83,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest --alluredir=allure-results
 
-      - uses: aleksandr-kotlyar/allure-history-github/pages@RELEASE_TAG
+      - uses: aleksandr-kotlyar/allure-history-github/pages@2026.13.1
         id: report
         with:
           results-dir: allure-results
@@ -101,8 +102,6 @@ The action restores history, creates an immutable report, updates `latest/`,
 commits the retained `public/` tree to `gh-pages`, and returns its paths. The
 following Pages steps upload and deploy that same tree.
 
-The Docker action targets Linux AMD64 runners, including `ubuntu-24.04`.
-
 ## Use the complete reusable workflow
 
 If tests run in a separate job, upload an artifact named `allure-results` with
@@ -116,7 +115,7 @@ jobs:
       contents: write
       pages: write
       id-token: write
-    uses: aleksandr-kotlyar/allure-history-github/.github/workflows/allure-history.yml@RELEASE_TAG
+    uses: aleksandr-kotlyar/allure-history-github/.github/workflows/allure-history.yml@2026.13.1
     with:
       environment: dev
       reports-to-keep: 30
@@ -126,10 +125,69 @@ Enable Pages with the `GitHub Actions` source and allow the publishing branch in
 the `github-pages` environment. GitHub.com self repository references (`$/pages`)
 ensure that the workflow uses the action from the selected workflow version.
 
-## Inputs and outputs
+## Publish a report to S3
+
+Run this step after tests produce `allure-results/`. Configure AWS credentials
+on the runner, for example via workload identity. For compatible storage set
+`AWS_ENDPOINT_URL_S3` to its API endpoint. Use a dedicated prefix below the
+bucket root and set `public-url` to the corresponding report URL.
+No Pages deployment or Git push token is needed.
+
+```yaml
+- uses: aleksandr-kotlyar/allure-history-github/s3@2026.13.1
+  id: report
+  with:
+    s3-uri: s3://reports/team/project
+    public-url: https://reports.example.test/team/project
+    group-path: dev/${{ github.event.repository.name }}/${{ github.ref_name }}
+    reports-to-keep: '30'
+- run: echo "$REPORT_URL"
+  env:
+    REPORT_URL: ${{ steps.report.outputs.report-url }}
+```
+
+The publisher shares the Pages generation and PR comment inputs below.
+`pages-branch` and `pages-base-url` apply only to Pages. S3 also accepts
+`public-title` (default `allure-history`) and `show-intro` (default `false`).
+It restores group history and updates navigation incrementally. The local
+`public-dir` contains a partial tree. For a CI artifact, retain
+`allure-history-output.json` and the generated `job_<id>/` directory.
+
+Use a clean workspace and unique numeric job IDs per group. S3 keeps the
+highest IDs. Use one prefix and lock scope across publishers, avoid overlapping
+prefixes and ensure the endpoint supports conditional writes and deletes.
+See the [Core S3 contract](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.13.0/README.md#publishing-reports-to-s3).
+
+## Preview navigation for existing S3 reports
+
+Use the same AWS setup. This action works without test results and leaves
+reports in place. Review `public-dir` and `plan-path` before enabling
+`publish: true`. Keep the entire navigation directory for recovery.
+
+```yaml
+- uses: aleksandr-kotlyar/allure-history-github/s3-index@2026.13.1
+  with:
+    s3-uri: s3://reports/team/project
+    public-url: https://reports.example.test/team/project
+    publish: 'false'
+- uses: actions/upload-artifact@v7
+  if: always()
+  with:
+    name: allure-navigation-${{ github.run_attempt }}
+    path: allure-navigation/
+    include-hidden-files: true
+    retention-days: 30
+```
+
+To roll back navigation, stop writers, restore the publishing run's artifact
+under `allure-navigation/` and run `allure-history-s3 rollback --plan allure-navigation/plan.json`
+with the same Core image and AWS configuration. This cannot recover expired reports.
+
+## Pages inputs and outputs
 
 | Action input | Default | Purpose |
 | --- | --- | --- |
+| `core-image` | Tested Core digest | Override the runtime for this job only. |
 | `results-dir` | `allure-results` | Results directory in the caller workspace. |
 | `environment` | `dev` | Report environment folder. |
 | `allure-version` | empty | Allure CLI version for Pages or S3, e.g. `2.42.0`. |
@@ -143,10 +201,10 @@ ensure that the workflow uses the action from the selected workflow version.
 | `pull-request-number` | empty | PR number to comment on. |
 
 For Pages and S3 report generation, leave `allure-version` empty to use
-the bundled CLI. An exact `2.x.y` version different from the installed one
+the bundled CLI `2.46.2`. An exact `2.x.y` version different from the installed one
 requires access to Maven Central. Core verifies the download and uses it
 only for this report. Invalid versions and failed downloads stop publication.
-This input requires a Core image with `ALLURE_HISTORY_CLI_VERSION` support.
+Set `reports-to-keep` to at least 1. Pages keeps the newest reports by time.
 
 The reusable workflow accepts the shared publishing inputs above, except
 `results-dir`, `job-id`, and `github-token`. Instead, it downloads
@@ -158,7 +216,7 @@ The reusable workflow accepts the shared publishing inputs above, except
 | `report-url` | Immutable URL of this run's report. |
 | `public-dir` | Generated directory passed to `actions/upload-pages-artifact`. |
 
-## Storage
+## Pages storage
 
 ```text
 public/
@@ -196,8 +254,7 @@ group without moving existing reports. The path must be relative, with no
 empty, `.` or `..` segments, backslashes, or reserved report/service names.
 Spaces and Unicode are preserved and URL-encoded. See the
 [Core group contract](https://github.com/aleksandr-kotlyar/allure-history-core#custom-report-groups)
-for reserved names. Select an action revision containing this input and its
-updated Core pin; older release tags retain their existing layout.
+for reserved names.
 
 ## Development
 
@@ -209,8 +266,10 @@ pytest -m "not demo"
 CI runs `./pages` against an isolated bare Git repository, then runs the workflow's
 `$/pages` reference to verify a second report restores history.
 It checks both immutable snapshots, Allure trends, persistent storage, and
-returned outputs. These checks do not deploy Pages or push report storage to
-GitHub. Successful runs on the allowed publishing branch also deploy the demo.
+returned outputs. The S3 smoke check publishes twice to Moto, verifies the
+downloaded CLI in stored HTML, checks history, retention and `latest/`, then
+previews navigation. Successful runs on the allowed publishing branch also
+deploy the demo.
 
 The root `action.yml` mirrors `pages/action.yml` for the GitHub Marketplace
 listing. Tests check that both files stay identical.
@@ -220,10 +279,11 @@ listing. Tests check that both files stay identical.
 Use `YYYY.CORE.N` for new tags. The first two numbers identify the published
 Core image `YYYY.CORE.0`. The Action counter starts at 1 for each Core version
 and advances independently of the GitLab component. For example, Action
-`2026.5.2` and component `2026.5.7` both use Core `2026.5.0`.
+`2026.13.2` and component `2026.13.7` both use Core `2026.13.0`.
 
-Before pushing the next tag, pin that Core digest in the root, Pages and S3
-actions. The tag workflow runs the tests and smoke check, verifies the GHCR
+Before tagging, update `CHANGELOG.md` and prepare `release-notes/<tag>.md`.
+Pin the Core digest in every action and the reusable Pages workflow.
+The tag workflow runs tests and both smoke checks, verifies the GHCR
 digest against the published Core version and adds `github-YYYY.CORE.N` to
 the same manifest. Grant this repository Actions write access to the Core
 package in GHCR. The release and job summary include the Core link and digest.
