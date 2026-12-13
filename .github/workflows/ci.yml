@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    tags: ['*']
     branches:
       - main
       - master
@@ -107,8 +108,9 @@ jobs:
 
   publish_allure_history:
     if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.ref_type != 'tag' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
     needs: [test_gate, action_smoke]
     uses: ./.github/workflows/allure-history.yml
     with:
@@ -119,3 +121,24 @@ jobs:
       reports-to-keep: 30
       comment-pr: ${{ github.event_name == 'pull_request' }}
       pull-request-number: ${{ github.event.pull_request.number || '' }}
+
+  release_action:
+    name: Release Action YYYY.CORE.N
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'aleksandr-kotlyar/allure-history-github'
+    needs: [test_gate, action_smoke]
+    runs-on: ubuntu-24.04
+    concurrency: action-version
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install registry client
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Check the published Core digest and publish the next Action version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          python3 release_action.py
