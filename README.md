@@ -208,5 +208,19 @@ GitHub. Successful runs on the allowed publishing branch also deploy the demo.
 The root `action.yml` mirrors `pages/action.yml` for the GitHub Marketplace
 listing. Tests check that both files stay identical.
 
+### Action versions
+
+Use `YYYY.CORE.N` for new tags. The first two numbers identify the published
+Core image `YYYY.CORE.0`. The Action counter starts at 1 for each Core version
+and advances independently of the GitLab component. For example, Action
+`2026.5.2` and component `2026.5.7` both use Core `2026.5.0`.
+
+Before pushing the next tag, pin that Core digest in the root, Pages and S3
+actions. The tag workflow runs the tests and smoke check, verifies the GHCR
+digest against the published Core version and adds `github-YYYY.CORE.N` to
+the same manifest. Grant this repository Actions write access to the Core
+package in GHCR. The release and job summary include the Core link and digest.
+Existing tags keep their original meaning.
+
 Core owns the runtime image and its registry publication. Releases of this
 repository pin a tested Core digest; forks can use that image unchanged.
