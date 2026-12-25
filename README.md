@@ -179,6 +179,12 @@ reports in place. Review `public-dir` and `plan-path` before enabling
     retention-days: 30
 ```
 
+On the development branch, use a matching `core-image` and set `index-path`
+to a project or namespace to refresh that level alone. Use `/` for the root.
+Add `recursive: 'true'` to include descendants. Omit both inputs to keep
+the full-archive preview. `default-namespace` can change the selected
+project's primary link. Only `publish: 'true'` applies changes.
+
 To roll back navigation, stop writers, restore the publishing run's artifact
 under `allure-navigation/` and run `allure-history-s3 rollback --plan allure-navigation/plan.json`
 with the same Core image and AWS configuration. This cannot recover expired reports.

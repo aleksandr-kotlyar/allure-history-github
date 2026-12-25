@@ -15,6 +15,15 @@ inputs:
   public-title:
     description: Root label in navigation breadcrumbs.
     default: allure-history
+  index-path:
+    description: Relative path for a scoped preview or publication. Use / for the root. Omit for the entire archive.
+    default: ''
+  recursive:
+    description: Include descendants of index-path.
+    default: 'false'
+  default-namespace:
+    description: Override the primary namespace of the selected project.
+    default: ''
   publish:
     description: Publish the prepared navigation; false creates only preview and rollback files.
     default: 'false'
@@ -41,6 +50,9 @@ runs:
         ALLURE_HISTORY_S3_URI: ${{ inputs.s3-uri }}
         ALLURE_HISTORY_S3_PUBLIC_URL: ${{ inputs.public-url }}
         ALLURE_HISTORY_PUBLIC_TITLE: ${{ inputs.public-title }}
+        ALLURE_HISTORY_INDEX_PATH: ${{ inputs.index-path }}
+        ALLURE_HISTORY_INDEX_RECURSIVE: ${{ inputs.recursive }}
+        ALLURE_DEFAULT_NS: ${{ inputs.default-namespace }}
         ALLURE_HISTORY_S3_PUBLISH: ${{ inputs.publish }}
         ALLURE_HISTORY_SHOW_INTRO: ${{ inputs.show-intro }}
       run: bash "$GITHUB_ACTION_PATH/run.sh"
