@@ -122,6 +122,22 @@ jobs:
           name: allure-results
           path: allure-results
 
+      - name: Select the S3 test image until Core !39 is released
+        env:
+          CORE_SHA: '7f7816237d87913318a844f762f8146e6da87ee0'
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$PR_NUMBER" = 14 ]; then
+            core=$(mktemp -d)
+            wget -qO- "https://gitlab.com/api/v4/projects/83324453/repository/archive.tar.gz?sha=$CORE_SHA" | tar -xz --strip-components=1 -C "$core"
+            docker build -t "core:$CORE_SHA" "$core"
+            image="core:$CORE_SHA"
+          else
+            image=$(awk '/default: ghcr.io/ {print $2; exit}' s3/action.yml)
+          fi
+          echo "S3_TEST_IMAGE=$image" >> "$GITHUB_ENV"
+
       - name: Start isolated S3 storage on the Docker bridge
         run: |
           docker run -d --rm --name moto -e S3_IGNORE_SUBDOMAIN_BUCKETNAME=true \
@@ -140,6 +156,7 @@ jobs:
       - name: Publish the first snapshot
         uses: ./s3
         with:
+          core-image: ${{ env.S3_TEST_IMAGE }}
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
           group-path: dev/main
@@ -152,6 +169,7 @@ jobs:
         uses: ./s3
         id: report
         with:
+          core-image: ${{ env.S3_TEST_IMAGE }}
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
           group-path: dev/main
@@ -162,6 +180,7 @@ jobs:
         uses: ./s3-index
         id: navigation
         with:
+          core-image: ${{ env.S3_TEST_IMAGE }}
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
 
