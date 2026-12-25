@@ -45,13 +45,15 @@ def test_s3_action_passes_ci_context_credentials_grouping_and_outputs(tmp_path):
     for name in ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_OUTPUT", "GITHUB_TOKEN", "AWS_ACCESS_KEY_ID",
                  "ALLURE_DEFAULT_NS", "ALLURE_REPORT_NAME_FORMAT", "ALLURE_UPSTREAM_SHA",
                  "ALLURE_UPSTREAM_CREATED_AT", "ALLURE_HISTORY_BUILD_URL", "ALLURE_HISTORY_BUILD_NAME",
-                 "AWS_SECRET_ACCESS_KEY", "ALLURE_HISTORY_GROUP_PATH", "ALLURE_HISTORY_CLI_VERSION", "REPORTS_TO_KEEP", "ENV"):
+                 "AWS_SECRET_ACCESS_KEY", "ALLURE_HISTORY_GROUP_PATH", "ALLURE_HISTORY_CLI_VERSION", "ENV"):
         assert name in args
+    assert "REPORTS_TO_KEEP" not in args
     assert "synthetic-secret" not in " ".join(args)
     assert "synthetic-github-token" not in " ".join(args)
     assert f"{output}:{output}" in args
     assert json.loads((tmp_path / "cli.json").read_text()) == [
-        "publish-job", "--provider", "github", "--s3-uri", "s3://reports/team with spaces",
+        "publish-job", "--provider", "github", "--report-name-format", "datetime-hash",
+        "--s3-uri", "s3://reports/team with spaces",
         "--public-url", "https://reports.test/base", "--public-title", "Team reports",
     ]
     assert "report-url=https://reports.test/run/" in output.read_text()
@@ -60,7 +62,8 @@ def test_s3_action_passes_ci_context_credentials_grouping_and_outputs(tmp_path):
 def test_s3_publisher_is_a_separate_action_with_generation_inputs():
     action = (ROOT / "s3/action.yml").read_text()
     assert "ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}" in action
-    for name in ("allure-version", "results-dir", "group-path", "reports-to-keep", "job-id", "comment-pr", "report-url"):
+    for name in ("allure-version", "results-dir", "group-path", "report-name-format", "job-id", "comment-pr", "report-url"):
         assert f"  {name}:" in action
+    assert "reports-to-keep:" not in action and "REPORTS_TO_KEEP:" not in action
     assert "pages-branch:" not in action
     assert 'bash "$GITHUB_ACTION_PATH/run.sh"' in action

@@ -153,10 +153,16 @@ It restores group history and updates navigation incrementally. The local
 `public-dir` contains a partial tree. For a CI artifact, retain
 `allure-history-output.json` and the generated `job_<id>/` directory.
 
-Use a clean workspace and unique numeric job IDs per group. S3 keeps the
-highest IDs. Use one prefix and lock scope across publishers, avoid overlapping
+Use a clean workspace and unique numeric job IDs per group. The released
+action shown above keeps the 30 highest IDs by default. Use one prefix and lock scope across publishers, avoid overlapping
 prefixes and ensure the endpoint supports conditional writes and deletes.
 See the [Core S3 contract](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.13.0/README.md#publishing-reports-to-s3).
+
+On the development branch, the S3 action requires a matching `core-image`.
+It passes `--report-name-format` even for `job` so the older pinned runtime
+stops before it can delete reports. Remove `reports-to-keep` from the S3
+step. Schedule cleanup separately for each namespace. Publications to the
+same namespace serialize while different namespaces can run in parallel.
 
 ## Preview navigation for existing S3 reports
 
@@ -303,7 +309,7 @@ CI runs `./pages` against an isolated bare Git repository, then runs the workflo
 `$/pages` reference to verify a second report restores history.
 It checks both immutable snapshots, Allure trends, persistent storage, and
 returned outputs. The S3 smoke check publishes twice to Moto, verifies the
-downloaded CLI in stored HTML, checks history, retention and `latest/`, then
+downloaded CLI in stored HTML, checks both snapshots, history and `latest/`, then
 previews navigation. Successful runs on the allowed publishing branch also
 deploy the demo.
 

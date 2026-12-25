@@ -143,7 +143,6 @@ jobs:
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
           group-path: dev/main
-          reports-to-keep: '1'
           job-id: '1001'
 
       - name: Discard local history before the next publication
@@ -156,7 +155,6 @@ jobs:
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
           group-path: dev/main
-          reports-to-keep: '1'
           job-id: '1002'
           allure-version: '2.42.0'
 
@@ -167,7 +165,7 @@ jobs:
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
 
-      - name: Verify the stored report, history, latest link, retention and preview
+      - name: Verify both stored reports, history, latest link and preview
         env:
           REPORT_URL: ${{ steps.report.outputs.report-url }}
           PUBLIC_DIR: ${{ steps.report.outputs.public-dir }}
@@ -186,7 +184,11 @@ jobs:
           assert b"../job_1002/" in read("latest/index.html")
           trend = json.loads(read("history/history-trend.json"))
           assert [item["buildOrder"] for item in trend] == [1002, 1001]
-          assert not s3.list_objects_v2(Bucket="reports", Prefix=prefix + "job_1001/")["KeyCount"]
+          assert read("job_1001/index.html")
+          data = read("index.html").split(b'<script id="allure-navigation" type="application/json">')[1]
+          index = json.loads(data.split(b"</script>")[0])
+          assert index["latest"] == {"path": "job_1002"}
+          assert set(index["reports"]) == {"job_1001", "job_1002"}
           PY
 
   publish_allure_history:
