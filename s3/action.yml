@@ -24,6 +24,24 @@ inputs:
   group-path:
     default: ''
     description: Relative report group; empty uses environment/branch. Use GitHub expressions to build the path.
+  default-namespace:
+    description: Primary namespace for the project latest link.
+    default: 'master'
+  report-name-format:
+    description: Report directory format. Choose job, datetime or datetime-hash.
+    default: 'job'
+  upstream-sha:
+    description: Full or short commit SHA of the tested revision for datetime-hash.
+    default: ''
+  upstream-created-at:
+    description: ISO 8601 start time of the tested workflow for report ordering.
+    default: ''
+  build-url:
+    description: Link to the tested workflow in the Allure executor.
+    default: ''
+  build-name:
+    description: Label for the tested workflow in the Allure executor.
+    default: ''
   reports-to-keep:
     default: '30'
     description: Snapshots retained per group.
@@ -66,6 +84,12 @@ runs:
         ALLURE_HISTORY_S3_PUBLIC_URL: ${{ inputs.public-url }}
         ALLURE_HISTORY_RESULTS_DIR: ${{ inputs.results-dir }}
         ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}
+        ALLURE_DEFAULT_NS: ${{ inputs.default-namespace }}
+        ALLURE_REPORT_NAME_FORMAT: ${{ inputs.report-name-format }}
+        ALLURE_UPSTREAM_SHA: ${{ inputs.upstream-sha }}
+        ALLURE_UPSTREAM_CREATED_AT: ${{ inputs.upstream-created-at }}
+        ALLURE_HISTORY_BUILD_URL: ${{ inputs.build-url }}
+        ALLURE_HISTORY_BUILD_NAME: ${{ inputs.build-name }}
         ALLURE_HISTORY_GROUP_PATH: ${{ inputs.group-path }}
         ALLURE_HISTORY_PUBLIC_TITLE: ${{ inputs.public-title }}
         ALLURE_HISTORY_JOB_ID: ${{ inputs.job-id }}

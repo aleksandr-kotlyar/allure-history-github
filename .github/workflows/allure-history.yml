@@ -23,6 +23,36 @@ on:
         required: false
         type: string
         default: ""
+      default-namespace:
+        description: Primary namespace for the project latest link.
+        type: string
+        required: false
+        default: 'master'
+      report-name-format:
+        description: Report directory format. Choose job, datetime or datetime-hash.
+        type: string
+        required: false
+        default: 'job'
+      upstream-sha:
+        description: Full or short commit SHA of the tested revision for datetime-hash.
+        type: string
+        required: false
+        default: ''
+      upstream-created-at:
+        description: ISO 8601 start time of the tested workflow for report ordering.
+        type: string
+        required: false
+        default: ''
+      build-url:
+        description: Link to the tested workflow in the Allure executor.
+        type: string
+        required: false
+        default: ''
+      build-name:
+        description: Label for the tested workflow in the Allure executor.
+        type: string
+        required: false
+        default: ''
       pages-branch:
         description: Branch used to store generated Pages content and Allure history.
         required: false
@@ -96,6 +126,12 @@ jobs:
           core-image: ${{ inputs.core-image }}
           environment: ${{ inputs.environment }}
           allure-version: ${{ inputs.allure-version }}
+          default-namespace: ${{ inputs.default-namespace }}
+          report-name-format: ${{ inputs.report-name-format }}
+          upstream-sha: ${{ inputs.upstream-sha }}
+          upstream-created-at: ${{ inputs.upstream-created-at }}
+          build-url: ${{ inputs.build-url }}
+          build-name: ${{ inputs.build-name }}
           group-path: ${{ inputs.group-path }}
           pages-branch: ${{ inputs.pages-branch }}
           reports-to-keep: ${{ inputs.reports-to-keep }}

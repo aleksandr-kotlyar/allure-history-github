@@ -25,6 +25,24 @@ inputs:
   group-path:
     description: Relative report group; empty uses environment/branch. Pass a path built with GitHub expressions.
     default: ''
+  default-namespace:
+    description: Primary namespace for the project latest link.
+    default: 'master'
+  report-name-format:
+    description: Report directory format. Choose job, datetime or datetime-hash.
+    default: 'job'
+  upstream-sha:
+    description: Full or short commit SHA of the tested revision for datetime-hash.
+    default: ''
+  upstream-created-at:
+    description: ISO 8601 start time of the tested workflow for report ordering.
+    default: ''
+  build-url:
+    description: Link to the tested workflow in the Allure executor.
+    default: ''
+  build-name:
+    description: Label for the tested workflow in the Allure executor.
+    default: ''
   pages-branch:
     description: Branch storing generated Pages content and history.
     default: gh-pages
@@ -65,6 +83,12 @@ runs:
         ALLURE_HISTORY_JOB_ID: ${{ inputs.job-id }}
         ENV: ${{ inputs.environment }}
         ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}
+        ALLURE_DEFAULT_NS: ${{ inputs.default-namespace }}
+        ALLURE_REPORT_NAME_FORMAT: ${{ inputs.report-name-format }}
+        ALLURE_UPSTREAM_SHA: ${{ inputs.upstream-sha }}
+        ALLURE_UPSTREAM_CREATED_AT: ${{ inputs.upstream-created-at }}
+        ALLURE_HISTORY_BUILD_URL: ${{ inputs.build-url }}
+        ALLURE_HISTORY_BUILD_NAME: ${{ inputs.build-name }}
         ALLURE_HISTORY_GROUP_PATH: ${{ inputs.group-path }}
         PAGES_BRANCH: ${{ inputs.pages-branch }}
         REPORTS_TO_KEEP: ${{ inputs.reports-to-keep }}
@@ -76,7 +100,7 @@ runs:
         args=()
         while IFS= read -r name; do
           case "$name" in
-            ALLURE_HISTORY_*|GIT_CONFIG_*|ENV|PAGES_BRANCH|REPORTS_TO_KEEP|PAGES_BASE_URL_INPUT)
+            ALLURE_HISTORY_*|ALLURE_DEFAULT_NS|ALLURE_REPORT_NAME_FORMAT|ALLURE_UPSTREAM_SHA|ALLURE_UPSTREAM_CREATED_AT|GIT_CONFIG_*|ENV|PAGES_BRANCH|REPORTS_TO_KEEP|PAGES_BASE_URL_INPUT)
               args+=(--env "$name") ;;
           esac
         done < <(compgen -e)

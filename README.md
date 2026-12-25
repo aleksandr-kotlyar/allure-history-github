@@ -189,6 +189,35 @@ To roll back navigation, stop writers, restore the publishing run's artifact
 under `allure-navigation/` and run `allure-history-s3 rollback --plan allure-navigation/plan.json`
 with the same Core image and AWS configuration. This cannot recover expired reports.
 
+## Development inputs for Pages and S3
+
+Use the development action or workflow with a matching `core-image`.
+Core `2026.13.0` predates these settings. Keep all writers and maintenance
+jobs on the same Core generation for a shared prefix.
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `default-namespace` | `master` | Target for the project's permanent `latest/` link. |
+| `report-name-format` | `job` | `job_123`, `datetime` (UTC generation time) or `datetime-hash` (time plus the supplied SHA). |
+| `upstream-sha` | empty | Full or short hexadecimal SHA, passed unchanged. If missing, `datetime-hash` falls back to `datetime` with a warning. |
+| `upstream-created-at` | current UTC | ISO 8601 start time of the tested workflow for sorting. |
+| `build-url`, `build-name` | current run | Executor link and label for the upstream test run. |
+
+For a report such as `dev/app/main/2026-03-01_10-00-00-abc1234/`, use
+these settings with the publisher.
+
+```yaml
+with:
+  group-path: dev/app/main
+  default-namespace: main
+  report-name-format: datetime-hash
+  upstream-sha: abc1234
+```
+
+Use a distinct job ID for each run. Retrying the same ID in a group
+reuses its URL even after a format change. Use the `report-url` output
+for links and `snapshot_dir` in `allure-history-output.json` for artifacts.
+
 ## Pages inputs and outputs
 
 | Action input | Default | Purpose |
@@ -210,7 +239,8 @@ For Pages and S3 report generation, leave `allure-version` empty to use
 the bundled CLI `2.46.2`. An exact `2.x.y` version different from the installed one
 requires access to Maven Central. Core verifies the download and uses it
 only for this report. Invalid versions and failed downloads stop publication.
-Set `reports-to-keep` to at least 1. Pages keeps the newest reports by time.
+Core `2026.13.0` requires at least one report. Pages keeps the newest reports
+by time. With the development Core, `reports-to-keep: 0` keeps all reports.
 
 The reusable workflow accepts the shared publishing inputs above, except
 `results-dir`, `job-id`, and `github-token`. Instead, it downloads
