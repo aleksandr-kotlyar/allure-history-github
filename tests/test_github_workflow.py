@@ -91,10 +91,11 @@ def test_publishers_and_workflow_forward_the_same_namespace_and_run_metadata():
             assert f"|{env}|" in pages
 
 
-def test_pr_14_runs_both_publishers_and_preview_with_the_same_core_commit():
+def test_pr_14_uses_one_core_master_commit_for_both_publishers_and_preview():
     workflow = (PROJECT_ROOT / ".github/workflows/ci.yml").read_text()
     job = workflow.split("\n  s3_smoke:")[1].split("\n  publish_allure_history:")[0]
     assert 'if [ "$PR_NUMBER" = 14 ]' in job
-    assert re.search(r"CORE_SHA: '[a-f0-9]{40}'", job)
+    assert 'git ls-remote --exit-code https://gitlab.com/aleksandr-kotlyar/allure-history-core.git refs/heads/master' in job
+    assert 'docker build -t "core:$CORE_SHA"' in job
     assert 'archive.tar.gz?sha=$CORE_SHA' in job
     assert job.count("core-image: ${{ env.S3_TEST_IMAGE }}") == 3

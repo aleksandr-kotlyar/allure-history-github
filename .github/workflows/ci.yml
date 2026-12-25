@@ -124,11 +124,12 @@ jobs:
 
       - name: Select the S3 test image until Core !39 is released
         env:
-          CORE_SHA: '7f7816237d87913318a844f762f8146e6da87ee0'
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           if [ "$PR_NUMBER" = 14 ]; then
+            CORE_SHA=$(git ls-remote --exit-code https://gitlab.com/aleksandr-kotlyar/allure-history-core.git refs/heads/master | cut -f1)
+            echo "Building Core master at $CORE_SHA"
             core=$(mktemp -d)
             wget -qO- "https://gitlab.com/api/v4/projects/83324453/repository/archive.tar.gz?sha=$CORE_SHA" | tar -xz --strip-components=1 -C "$core"
             docker build -t "core:$CORE_SHA" "$core"
