@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- All actions and the reusable Pages workflow now pin Core `2026.14.0`. S3
+  keeps all reports at publication time. Remove `reports-to-keep` from S3
+  and schedule cleanup separately.
+
 ## 2026.13.1
 
 ### Added
