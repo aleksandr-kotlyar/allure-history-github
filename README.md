@@ -5,15 +5,14 @@ Choose the action by its path:
 
 | Destination | Action path |
 | --- | --- |
-| GitHub Pages | `aleksandr-kotlyar/allure-history-github/pages@2026.13.1` |
-| S3 | `aleksandr-kotlyar/allure-history-github/s3@2026.13.1` |
-| Navigation for existing S3 reports | `aleksandr-kotlyar/allure-history-github/s3-index@2026.13.1` |
+| GitHub Pages | `aleksandr-kotlyar/allure-history-github/pages@2026.14.1` |
+| S3 | `aleksandr-kotlyar/allure-history-github/s3@2026.14.1` |
+| Navigation for existing S3 reports | `aleksandr-kotlyar/allure-history-github/s3-index@2026.14.1` |
 
 The root action remains an alias for `/pages`. To upgrade from `2026.4.1`,
-change the tag and keep the existing Pages branch. The tags above use
-Core `2026.13.0`. The development actions and reusable workflow pin Core
-`2026.14.0`. Both versions require Docker on a Linux AMD64 runner. Use
-`core-image` only with a trusted compatible image, preferably pinned by digest.
+change the tag and keep the existing Pages branch. The actions and reusable
+workflow pin Core `2026.14.0` and require Bash and Docker on a Linux AMD64
+runner. Use `core-image` only with a trusted image pinned by digest.
 It runs with the credentials supplied to the action.
 
 For S3, see [publish a report](#publish-a-report-to-s3) or
@@ -84,7 +83,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest --alluredir=allure-results
 
-      - uses: aleksandr-kotlyar/allure-history-github/pages@2026.13.1
+      - uses: aleksandr-kotlyar/allure-history-github/pages@2026.14.1
         id: report
         with:
           results-dir: allure-results
@@ -116,7 +115,7 @@ jobs:
       contents: write
       pages: write
       id-token: write
-    uses: aleksandr-kotlyar/allure-history-github/.github/workflows/allure-history.yml@2026.13.1
+    uses: aleksandr-kotlyar/allure-history-github/.github/workflows/allure-history.yml@2026.14.1
     with:
       environment: dev
       reports-to-keep: 30
@@ -135,13 +134,12 @@ bucket root and set `public-url` to the corresponding report URL.
 No Pages deployment or Git push token is needed.
 
 ```yaml
-- uses: aleksandr-kotlyar/allure-history-github/s3@2026.13.1
+- uses: aleksandr-kotlyar/allure-history-github/s3@2026.14.1
   id: report
   with:
     s3-uri: s3://reports/team/project
     public-url: https://reports.example.test/team/project
     group-path: dev/${{ github.event.repository.name }}/${{ github.ref_name }}
-    reports-to-keep: '30'
 - run: echo "$REPORT_URL"
   env:
     REPORT_URL: ${{ steps.report.outputs.report-url }}
@@ -152,17 +150,18 @@ The publisher shares the Pages generation and PR comment inputs below.
 `public-title` (default `allure-history`) and `show-intro` (default `false`).
 It restores group history and updates navigation incrementally. The local
 `public-dir` contains a partial tree. For a CI artifact, retain
-`allure-history-output.json` and the generated `job_<id>/` directory.
+`allure-history-output.json` and the report directory named by its `snapshot_dir` field.
 
-Use a clean workspace and unique numeric job IDs per group. The released
-action shown above keeps the 30 highest IDs by default. Use one prefix and lock scope across publishers, avoid overlapping
+Use a clean workspace and unique numeric job IDs per group. Avoid overlapping
 prefixes and ensure the endpoint supports conditional writes and deletes.
-See the [Core S3 contract](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.13.0/README.md#publishing-reports-to-s3).
+Pause publication and cleanup while upgrading all jobs that share a prefix.
+See the [Core S3 contract](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.14.0/README.md#publishing-reports-to-s3).
 
-On the development branch, S3 keeps all reports at publication time.
-Remove `reports-to-keep` from the S3 step and schedule cleanup separately
-for each namespace. Publications to the same namespace serialize while
-different namespaces can run in parallel.
+S3 keeps all prior runs. Use `reports-to-keep` only for Pages. Schedule
+[`allure-history-s3 cleanup`](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.14.0/README.md#cleaning-up-s3-by-age)
+separately for each namespace. Publications to the same namespace serialize
+while different namespaces can run in parallel. If a replacement upload stops
+midway, retry the same ID to complete the report at its original URL.
 
 ## Preview navigation for existing S3 reports
 
@@ -171,7 +170,7 @@ reports in place. Review `public-dir` and `plan-path` before enabling
 `publish: true`. Keep the entire navigation directory for recovery.
 
 ```yaml
-- uses: aleksandr-kotlyar/allure-history-github/s3-index@2026.13.1
+- uses: aleksandr-kotlyar/allure-history-github/s3-index@2026.14.1
   with:
     s3-uri: s3://reports/team/project
     public-url: https://reports.example.test/team/project
@@ -185,21 +184,18 @@ reports in place. Review `public-dir` and `plan-path` before enabling
     retention-days: 30
 ```
 
-On the development branch, set `index-path` to a project or namespace
-to refresh that level alone. Use `/` for the root.
-Add `recursive: 'true'` to include descendants. Omit both inputs to keep
-the full-archive preview. `default-namespace` can change the selected
+Set `index-path` to a project or namespace to refresh that level alone.
+Use `/` for the root. Add `recursive: 'true'` to include descendants.
+Omit both inputs to keep the full-archive preview. `default-namespace` can change the selected
 project's primary link. Only `publish: 'true'` applies changes.
 
 To roll back navigation, stop writers, restore the publishing run's artifact
 under `allure-navigation/` and run `allure-history-s3 rollback --plan allure-navigation/plan.json`
 with the same Core image and AWS configuration. This cannot recover expired reports.
 
-## Development inputs for Pages and S3
+## Shared inputs for Pages and S3
 
-The development actions and workflow support these inputs by default.
-Keep all writers and maintenance jobs on the same Core generation for a
-shared prefix.
+Both publishers and the reusable Pages workflow accept these inputs.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
@@ -245,8 +241,8 @@ For Pages and S3 report generation, leave `allure-version` empty to use
 the bundled CLI `2.46.2`. An exact `2.x.y` version different from the installed one
 requires access to Maven Central. Core verifies the download and uses it
 only for this report. Invalid versions and failed downloads stop publication.
-Core `2026.13.0` requires at least one report. Pages keeps the newest reports
-by time. With Core `2026.14.0`, `reports-to-keep: 0` keeps all Pages reports.
+Pages keeps the 30 newest reports per group by default. Set
+`reports-to-keep: 0` to keep all Pages reports.
 
 The reusable workflow accepts the shared publishing inputs above, except
 `results-dir`, `job-id`, and `github-token`. Instead, it downloads

@@ -2,33 +2,30 @@
 
 ## Unreleased
 
-### Changed
-
-- All actions and the reusable Pages workflow now pin Core `2026.14.0`. S3
-  keeps all reports at publication time. Remove `reports-to-keep` from S3
-  and schedule cleanup separately.
-
-## 2026.13.1
+## 2026.14.1
 
 ### Added
 
-- Publish reports directly to S3 with `/s3`, including history, retention,
-  `latest/` and optional PR comments. Preview navigation for an existing
-  archive with `/s3-index`. Set `publish: true` to apply changes.
 - Use `/pages` or the original root action for GitHub Pages. The reusable
   workflow uses the Pages action from the same revision.
-- Set `group-path` on Pages or S3 to separate histories and retention.
-  Changing the path starts a new history without moving previous reports.
-- Select an exact Allure 2.x CLI with `allure-version`. All actions and the
-  reusable workflow also accept a trusted `core-image` override.
+- Publish to S3 with `/s3`, including history, `latest/` and optional PR
+  comments. Use `/s3-index` to preview or publish navigation for an archive,
+  a single path or a subtree.
+- Set `group-path` for separate histories. Choose `job`, `datetime` or
+  `datetime-hash` paths and pass the tested workflow's SHA, start time and
+  executor details. Set `default-namespace` for project links.
 
 ### Changed
 
-- All actions default to Core `2026.13.0` with Allure CLI `2.46.2`. Set
-  `allure-version: "2.42.0"` to keep the previous CLI. Different versions
-  require Maven Central access. Invalid versions or failed downloads stop the job.
+- All actions and the reusable workflow pin [Core 2026.14.0](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/releases/2026.14.0).
+  Use `core-image` to supply a trusted compatible image.
+- Allure CLI defaults to `2.46.2`. Set `allure-version: "2.42.0"` to keep
+  the previous CLI. Other versions require Maven Central access.
 - Pages now launches Docker from a composite action. Use a Linux AMD64 runner
-  with Docker and Bash. The existing root path, storage branch and outputs remain available.
+  with Bash and Docker. Existing Pages branches and outputs remain available.
+- Pages keeps the newest 30 reports per group by default. Set
+  `reports-to-keep: 0` to keep all. S3 uses separate age-based cleanup.
+- S3 publications serialize within a namespace and can run in parallel across namespaces.
 - Repository CI checks Pages history and S3 publication before release.
   Same-repository PRs publish a report and update the PR comment after checks pass.
   Fork PRs run checks without publication.
