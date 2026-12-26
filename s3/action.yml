@@ -1,10 +1,10 @@
 name: Allure History S3
-description: Restore history, generate Allure reports, retain snapshots and publish the report tree to S3.
+description: Restore history, generate Allure reports and publish the report tree to S3.
 author: Aleksandr Kotlyar
 
 inputs:
   core-image:
-    description: Tested Core runtime containing the S3 publish-job command.
+    description: Requires a Core runtime supporting --report-name-format and separate S3 cleanup.
     default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:67ba020499d2f30c5f8a6a53de5ef2c7e22413ac29f0421b86ef29a8031aeb0c
   s3-uri:
     description: Dedicated S3 prefix owned by this report tree.
@@ -24,9 +24,24 @@ inputs:
   group-path:
     default: ''
     description: Relative report group; empty uses environment/branch. Use GitHub expressions to build the path.
-  reports-to-keep:
-    default: '30'
-    description: Snapshots retained per group.
+  default-namespace:
+    description: Primary namespace for the project latest link.
+    default: 'master'
+  report-name-format:
+    description: Report directory format. Choose job, datetime or datetime-hash.
+    default: 'job'
+  upstream-sha:
+    description: Full or short commit SHA of the tested revision for datetime-hash.
+    default: ''
+  upstream-created-at:
+    description: ISO 8601 start time of the tested workflow for report ordering.
+    default: ''
+  build-url:
+    description: Link to the tested workflow in the Allure executor.
+    default: ''
+  build-name:
+    description: Label for the tested workflow in the Allure executor.
+    default: ''
   job-id:
     default: ''
     description: Snapshot ID; otherwise uses the jobid artifact or GITHUB_RUN_ID.
@@ -66,6 +81,12 @@ runs:
         ALLURE_HISTORY_S3_PUBLIC_URL: ${{ inputs.public-url }}
         ALLURE_HISTORY_RESULTS_DIR: ${{ inputs.results-dir }}
         ALLURE_HISTORY_CLI_VERSION: ${{ inputs.allure-version }}
+        ALLURE_DEFAULT_NS: ${{ inputs.default-namespace }}
+        ALLURE_REPORT_NAME_FORMAT: ${{ inputs.report-name-format }}
+        ALLURE_UPSTREAM_SHA: ${{ inputs.upstream-sha }}
+        ALLURE_UPSTREAM_CREATED_AT: ${{ inputs.upstream-created-at }}
+        ALLURE_HISTORY_BUILD_URL: ${{ inputs.build-url }}
+        ALLURE_HISTORY_BUILD_NAME: ${{ inputs.build-name }}
         ALLURE_HISTORY_GROUP_PATH: ${{ inputs.group-path }}
         ALLURE_HISTORY_PUBLIC_TITLE: ${{ inputs.public-title }}
         ALLURE_HISTORY_JOB_ID: ${{ inputs.job-id }}
@@ -74,5 +95,4 @@ runs:
         GITHUB_PR_NUMBER: ${{ inputs.pull-request-number }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         ENV: ${{ inputs.environment }}
-        REPORTS_TO_KEEP: ${{ inputs.reports-to-keep }}
       run: bash "$GITHUB_ACTION_PATH/run.sh"

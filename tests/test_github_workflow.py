@@ -72,3 +72,30 @@ def test_project_ci_dogfoods_local_action_and_reusable_workflow():
     assert "pull-request-number: ${{ github.event.pull_request.number || '' }}" in workflow
     assert "name: allure-results" in workflow
     assert "name: jobid" in workflow
+
+
+def test_publishers_and_workflow_forward_the_same_namespace_and_run_metadata():
+    workflow = (PROJECT_ROOT / ".github/workflows/allure-history.yml").read_text()
+    pages = (PROJECT_ROOT / "pages/action.yml").read_text()
+    s3 = (PROJECT_ROOT / "s3/action.yml").read_text()
+    for name, env in (("default-namespace", "ALLURE_DEFAULT_NS"), ("report-name-format", "ALLURE_REPORT_NAME_FORMAT"),
+                      ("upstream-sha", "ALLURE_UPSTREAM_SHA"), ("upstream-created-at", "ALLURE_UPSTREAM_CREATED_AT"),
+                      ("build-name", "ALLURE_HISTORY_BUILD_NAME"), ("build-url", "ALLURE_HISTORY_BUILD_URL")):
+        value = "${{ inputs." + name + " }}"
+        assert workflow.count(f"      {name}:\n") == 1
+        assert workflow.count(f"          {name}:") == 1
+        assert f"          {name}: {value}" in workflow
+        for action in (pages, s3):
+            assert f"  {name}:\n" in action and f"{env}: {value}" in action
+        if not env.startswith("ALLURE_HISTORY_"):
+            assert f"|{env}|" in pages
+
+
+def test_pr_14_uses_one_core_master_commit_for_both_publishers_and_preview():
+    workflow = (PROJECT_ROOT / ".github/workflows/ci.yml").read_text()
+    job = workflow.split("\n  s3_smoke:")[1].split("\n  publish_allure_history:")[0]
+    assert 'if [ "$PR_NUMBER" = 14 ]' in job
+    assert 'git ls-remote --exit-code https://gitlab.com/aleksandr-kotlyar/allure-history-core.git refs/heads/master' in job
+    assert 'docker build -t "core:$CORE_SHA"' in job
+    assert 'archive.tar.gz?sha=$CORE_SHA' in job
+    assert job.count("core-image: ${{ env.S3_TEST_IMAGE }}") == 3

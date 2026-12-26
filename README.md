@@ -153,10 +153,16 @@ It restores group history and updates navigation incrementally. The local
 `public-dir` contains a partial tree. For a CI artifact, retain
 `allure-history-output.json` and the generated `job_<id>/` directory.
 
-Use a clean workspace and unique numeric job IDs per group. S3 keeps the
-highest IDs. Use one prefix and lock scope across publishers, avoid overlapping
+Use a clean workspace and unique numeric job IDs per group. The released
+action shown above keeps the 30 highest IDs by default. Use one prefix and lock scope across publishers, avoid overlapping
 prefixes and ensure the endpoint supports conditional writes and deletes.
 See the [Core S3 contract](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.13.0/README.md#publishing-reports-to-s3).
+
+On the development branch, the S3 action requires a matching `core-image`.
+It passes `--report-name-format` even for `job` so the older pinned runtime
+stops before it can delete reports. Remove `reports-to-keep` from the S3
+step. Schedule cleanup separately for each namespace. Publications to the
+same namespace serialize while different namespaces can run in parallel.
 
 ## Preview navigation for existing S3 reports
 
@@ -179,9 +185,44 @@ reports in place. Review `public-dir` and `plan-path` before enabling
     retention-days: 30
 ```
 
+On the development branch, use a matching `core-image` and set `index-path`
+to a project or namespace to refresh that level alone. Use `/` for the root.
+Add `recursive: 'true'` to include descendants. Omit both inputs to keep
+the full-archive preview. `default-namespace` can change the selected
+project's primary link. Only `publish: 'true'` applies changes.
+
 To roll back navigation, stop writers, restore the publishing run's artifact
 under `allure-navigation/` and run `allure-history-s3 rollback --plan allure-navigation/plan.json`
 with the same Core image and AWS configuration. This cannot recover expired reports.
+
+## Development inputs for Pages and S3
+
+Use the development action or workflow with a matching `core-image`.
+Core `2026.13.0` predates these settings. Keep all writers and maintenance
+jobs on the same Core generation for a shared prefix.
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `default-namespace` | `master` | Target for the project's permanent `latest/` link. |
+| `report-name-format` | `job` | `job_123`, `datetime` (UTC generation time) or `datetime-hash` (time plus the supplied SHA). |
+| `upstream-sha` | empty | Full or short hexadecimal SHA, passed unchanged. If missing, `datetime-hash` falls back to `datetime` with a warning. |
+| `upstream-created-at` | current UTC | ISO 8601 start time of the tested workflow for sorting. |
+| `build-url`, `build-name` | current run | Executor link and label for the upstream test run. |
+
+For a report such as `dev/app/main/2026-03-01_10-00-00-abc1234/`, use
+these settings with the publisher.
+
+```yaml
+with:
+  group-path: dev/app/main
+  default-namespace: main
+  report-name-format: datetime-hash
+  upstream-sha: abc1234
+```
+
+Use a distinct job ID for each run. Retrying the same ID in a group
+reuses its URL even after a format change. Use the `report-url` output
+for links and `snapshot_dir` in `allure-history-output.json` for artifacts.
 
 ## Pages inputs and outputs
 
@@ -204,7 +245,8 @@ For Pages and S3 report generation, leave `allure-version` empty to use
 the bundled CLI `2.46.2`. An exact `2.x.y` version different from the installed one
 requires access to Maven Central. Core verifies the download and uses it
 only for this report. Invalid versions and failed downloads stop publication.
-Set `reports-to-keep` to at least 1. Pages keeps the newest reports by time.
+Core `2026.13.0` requires at least one report. Pages keeps the newest reports
+by time. With the development Core, `reports-to-keep: 0` keeps all reports.
 
 The reusable workflow accepts the shared publishing inputs above, except
 `results-dir`, `job-id`, and `github-token`. Instead, it downloads
@@ -267,7 +309,7 @@ CI runs `./pages` against an isolated bare Git repository, then runs the workflo
 `$/pages` reference to verify a second report restores history.
 It checks both immutable snapshots, Allure trends, persistent storage, and
 returned outputs. The S3 smoke check publishes twice to Moto, verifies the
-downloaded CLI in stored HTML, checks history, retention and `latest/`, then
+downloaded CLI in stored HTML, checks both snapshots, history and `latest/`, then
 previews navigation. Successful runs on the allowed publishing branch also
 deploy the demo.
 

@@ -122,6 +122,23 @@ jobs:
           name: allure-results
           path: allure-results
 
+      - name: Select the S3 test image until Core !39 is released
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$PR_NUMBER" = 14 ]; then
+            CORE_SHA=$(git ls-remote --exit-code https://gitlab.com/aleksandr-kotlyar/allure-history-core.git refs/heads/master | cut -f1)
+            echo "Building Core master at $CORE_SHA"
+            core=$(mktemp -d)
+            wget -qO- "https://gitlab.com/api/v4/projects/83324453/repository/archive.tar.gz?sha=$CORE_SHA" | tar -xz --strip-components=1 -C "$core"
+            docker build -t "core:$CORE_SHA" "$core"
+            image="core:$CORE_SHA"
+          else
+            image=$(awk '/default: ghcr.io/ {print $2; exit}' s3/action.yml)
+          fi
+          echo "S3_TEST_IMAGE=$image" >> "$GITHUB_ENV"
+
       - name: Start isolated S3 storage on the Docker bridge
         run: |
           docker run -d --rm --name moto -e S3_IGNORE_SUBDOMAIN_BUCKETNAME=true \
@@ -140,10 +157,10 @@ jobs:
       - name: Publish the first snapshot
         uses: ./s3
         with:
+          core-image: ${{ env.S3_TEST_IMAGE }}
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
           group-path: dev/main
-          reports-to-keep: '1'
           job-id: '1001'
 
       - name: Discard local history before the next publication
@@ -153,10 +170,10 @@ jobs:
         uses: ./s3
         id: report
         with:
+          core-image: ${{ env.S3_TEST_IMAGE }}
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
           group-path: dev/main
-          reports-to-keep: '1'
           job-id: '1002'
           allure-version: '2.42.0'
 
@@ -164,10 +181,11 @@ jobs:
         uses: ./s3-index
         id: navigation
         with:
+          core-image: ${{ env.S3_TEST_IMAGE }}
           s3-uri: s3://reports/team/project
           public-url: https://reports.example.test/team/project
 
-      - name: Verify the stored report, history, latest link, retention and preview
+      - name: Verify both stored reports, history, latest link and preview
         env:
           REPORT_URL: ${{ steps.report.outputs.report-url }}
           PUBLIC_DIR: ${{ steps.report.outputs.public-dir }}
@@ -186,7 +204,11 @@ jobs:
           assert b"../job_1002/" in read("latest/index.html")
           trend = json.loads(read("history/history-trend.json"))
           assert [item["buildOrder"] for item in trend] == [1002, 1001]
-          assert not s3.list_objects_v2(Bucket="reports", Prefix=prefix + "job_1001/")["KeyCount"]
+          assert read("job_1001/index.html")
+          data = read("index.html").split(b'<script id="allure-navigation" type="application/json">')[1]
+          index = json.loads(data.split(b"</script>")[0])
+          assert index["latest"] == {"path": "job_1002"}
+          assert set(index["reports"]) == {"job_1001", "job_1002"}
           PY
 
   publish_allure_history:

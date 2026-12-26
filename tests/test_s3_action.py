@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_action(tmp_path, publish, *, fail_publish=False):
+def run_action(tmp_path, publish, *, fail_publish=False, path="", recursive="false"):
     workspace = tmp_path / "workspace with spaces"
     workspace.mkdir()
     bin_dir = tmp_path / "bin"
@@ -50,7 +50,8 @@ def run_action(tmp_path, publish, *, fail_publish=False):
                 "AWS_ACCESS_KEY_ID": "synthetic-access", "AWS_SECRET_ACCESS_KEY": "synthetic-secret",
                 "AWS_WEB_IDENTITY_TOKEN_FILE": str(token), "AWS_ENDPOINT_URL_S3": "https://storage.test",
                 "DOCKER_LOG": str(tmp_path / "docker.json"), "CLI_LOG": str(tmp_path / "cli.jsonl"),
-                "FAIL_PUBLISH": str(fail_publish).lower()})
+                "ALLURE_HISTORY_INDEX_PATH": path, "ALLURE_HISTORY_INDEX_RECURSIVE": recursive,
+                "ALLURE_DEFAULT_NS": "main", "FAIL_PUBLISH": str(fail_publish).lower()})
     result = subprocess.run(["bash", str(ROOT / "s3-index/run.sh")], env=env,
                             capture_output=True, text=True)
     return result, workspace
@@ -100,3 +101,21 @@ def test_separate_action_defaults_to_preview_without_pages_permissions():
     assert "  show-intro:\n" in action
     assert "pages:" not in action and "github-token:" not in action
     assert 'bash "$GITHUB_ACTION_PATH/run.sh"' in action
+
+
+@pytest.mark.parametrize("path,recursive", [("dev/app name", "false"), ("/", "true")])
+def test_scoped_navigation_preserves_arguments_and_default_namespace(tmp_path, path, recursive):
+    result, _ = run_action(tmp_path, "true", path=path, recursive=recursive)
+    assert result.returncode == 0, result.stderr
+    args = json.loads((tmp_path / "docker.json").read_text())
+    for name in ("ALLURE_HISTORY_INDEX_PATH", "ALLURE_HISTORY_INDEX_RECURSIVE", "ALLURE_DEFAULT_NS"):
+        assert name in args
+    commands = [json.loads(line) for line in (tmp_path / "cli.jsonl").read_text().splitlines()]
+    assert commands[0][-4:] == ["--path", path, "--recursive", recursive]
+    assert commands[1:] == [["publish", "--plan", "allure-navigation/plan.json"]]
+
+
+def test_recursive_without_path_cannot_publish_the_whole_archive(tmp_path):
+    result, _ = run_action(tmp_path, "true", recursive="true")
+    assert result.returncode != 0 and "recursive requires index-path" in result.stderr
+    assert not (tmp_path / "cli.jsonl").exists()

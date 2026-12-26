@@ -21,7 +21,7 @@ docker_args=(run --rm --user "$(id -u):$(id -g)"
 # Preserve SDK configuration and temporary credentials without putting values in argv.
 while IFS= read -r name; do
   case "$name" in
-    AWS_*|ALLURE_HISTORY_*) docker_args+=(--env "$name") ;;
+    AWS_*|ALLURE_HISTORY_*|ALLURE_DEFAULT_NS) docker_args+=(--env "$name") ;;
   esac
 done < <(compgen -e)
 if [ -d "$HOME/.aws" ]; then
@@ -35,11 +35,18 @@ for name in AWS_CONFIG_FILE AWS_SHARED_CREDENTIALS_FILE AWS_WEB_IDENTITY_TOKEN_F
 done
 
 docker "${docker_args[@]}" --entrypoint sh -- "$ALLURE_HISTORY_CORE_IMAGE" -ec '
+  set --
+  if [ -n "${ALLURE_HISTORY_INDEX_PATH:-}" ]; then
+    set -- --path "$ALLURE_HISTORY_INDEX_PATH" --recursive "${ALLURE_HISTORY_INDEX_RECURSIVE:-false}"
+  elif [ "${ALLURE_HISTORY_INDEX_RECURSIVE:-false}" != false ]; then
+    echo "recursive requires index-path" >&2
+    exit 1
+  fi
   allure-history-s3 index \
     --s3-uri "$ALLURE_HISTORY_S3_URI" \
     --public-url "$ALLURE_HISTORY_S3_PUBLIC_URL" \
     --public-title "$ALLURE_HISTORY_PUBLIC_TITLE" \
-    --output-dir allure-navigation
+    --output-dir allure-navigation "$@"
   if [ "$ALLURE_HISTORY_S3_PUBLISH" = true ]; then
     allure-history-s3 publish --plan allure-navigation/plan.json
   fi

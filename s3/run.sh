@@ -12,7 +12,7 @@ docker_args=(run --rm --user "$(id -u):$(id -g)"
 # Forward credentials by name and preserve standard SDK/CI configuration paths.
 while IFS= read -r name; do
   case "$name" in
-    AWS_*|ALLURE_HISTORY_*|GITHUB_*|ENV|REPORTS_TO_KEEP) docker_args+=(--env "$name") ;;
+    AWS_*|ALLURE_HISTORY_*|ALLURE_DEFAULT_NS|ALLURE_REPORT_NAME_FORMAT|ALLURE_UPSTREAM_SHA|ALLURE_UPSTREAM_CREATED_AT|GITHUB_*|ENV) docker_args+=(--env "$name") ;;
   esac
 done < <(compgen -e)
 if [ -d "$HOME/.aws" ]; then
@@ -30,6 +30,7 @@ fi
 
 docker "${docker_args[@]}" --entrypoint sh -- "$ALLURE_HISTORY_CORE_IMAGE" -ec '
   allure-history-s3 publish-job --provider github \
+    --report-name-format "${ALLURE_REPORT_NAME_FORMAT:-job}" \
     --s3-uri "$ALLURE_HISTORY_S3_URI" \
     --public-url "$ALLURE_HISTORY_S3_PUBLIC_URL" \
     --public-title "$ALLURE_HISTORY_PUBLIC_TITLE"
