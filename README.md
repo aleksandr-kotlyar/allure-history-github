@@ -10,8 +10,9 @@ Choose the action by its path:
 | Navigation for existing S3 reports | `aleksandr-kotlyar/allure-history-github/s3-index@2026.13.1` |
 
 The root action remains an alias for `/pages`. To upgrade from `2026.4.1`,
-change the tag and keep the existing Pages branch. All three actions use
-Core `2026.13.0` and require Docker on a Linux AMD64 runner. Use
+change the tag and keep the existing Pages branch. The tags above use
+Core `2026.13.0`. The development actions and reusable workflow pin Core
+`2026.14.0`. Both versions require Docker on a Linux AMD64 runner. Use
 `core-image` only with a trusted compatible image, preferably pinned by digest.
 It runs with the credentials supplied to the action.
 
@@ -158,11 +159,10 @@ action shown above keeps the 30 highest IDs by default. Use one prefix and lock 
 prefixes and ensure the endpoint supports conditional writes and deletes.
 See the [Core S3 contract](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.13.0/README.md#publishing-reports-to-s3).
 
-On the development branch, the S3 action requires a matching `core-image`.
-It passes `--report-name-format` even for `job` so the older pinned runtime
-stops before it can delete reports. Remove `reports-to-keep` from the S3
-step. Schedule cleanup separately for each namespace. Publications to the
-same namespace serialize while different namespaces can run in parallel.
+On the development branch, S3 keeps all reports at publication time.
+Remove `reports-to-keep` from the S3 step and schedule cleanup separately
+for each namespace. Publications to the same namespace serialize while
+different namespaces can run in parallel.
 
 ## Preview navigation for existing S3 reports
 
@@ -185,8 +185,8 @@ reports in place. Review `public-dir` and `plan-path` before enabling
     retention-days: 30
 ```
 
-On the development branch, use a matching `core-image` and set `index-path`
-to a project or namespace to refresh that level alone. Use `/` for the root.
+On the development branch, set `index-path` to a project or namespace
+to refresh that level alone. Use `/` for the root.
 Add `recursive: 'true'` to include descendants. Omit both inputs to keep
 the full-archive preview. `default-namespace` can change the selected
 project's primary link. Only `publish: 'true'` applies changes.
@@ -197,9 +197,9 @@ with the same Core image and AWS configuration. This cannot recover expired repo
 
 ## Development inputs for Pages and S3
 
-Use the development action or workflow with a matching `core-image`.
-Core `2026.13.0` predates these settings. Keep all writers and maintenance
-jobs on the same Core generation for a shared prefix.
+The development actions and workflow support these inputs by default.
+Keep all writers and maintenance jobs on the same Core generation for a
+shared prefix.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
@@ -246,7 +246,7 @@ the bundled CLI `2.46.2`. An exact `2.x.y` version different from the installed 
 requires access to Maven Central. Core verifies the download and uses it
 only for this report. Invalid versions and failed downloads stop publication.
 Core `2026.13.0` requires at least one report. Pages keeps the newest reports
-by time. With the development Core, `reports-to-keep: 0` keeps all reports.
+by time. With Core `2026.14.0`, `reports-to-keep: 0` keeps all Pages reports.
 
 The reusable workflow accepts the shared publishing inputs above, except
 `results-dir`, `job-id`, and `github-token`. Instead, it downloads

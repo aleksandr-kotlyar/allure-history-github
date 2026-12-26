@@ -5,7 +5,7 @@ author: Aleksandr Kotlyar
 inputs:
   core-image:
     description: Requires a Core runtime supporting --report-name-format and separate S3 cleanup.
-    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:67ba020499d2f30c5f8a6a53de5ef2c7e22413ac29f0421b86ef29a8031aeb0c
+    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:d5d96af1aaaa66a178560c70f05c70d66820b62503ab63a5de097ac0c7aaff2e
   s3-uri:
     description: Dedicated S3 prefix owned by this report tree.
     required: true
