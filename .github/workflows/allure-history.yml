@@ -7,7 +7,7 @@ on:
         description: Optional trusted Core image override for Pages.
         required: false
         type: string
-        default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:d5d96af1aaaa66a178560c70f05c70d66820b62503ab63a5de097ac0c7aaff2e
+        default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:5bc2b21f5139f5da548b5163a285647162d38d710a699dc8435643370efa6ead
       environment:
         description: Report environment folder under public/.
         required: false
