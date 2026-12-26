@@ -31,6 +31,14 @@ def test_pages_action_runs_pinned_public_core_image():
     assert "public-dir:" in action
 
 
+def test_s3_readme_example_omits_pages_retention():
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    example = readme.split("- uses: aleksandr-kotlyar/allure-history-github/s3@", 1)[1].split("```", 1)[0]
+    tag = example.splitlines()[0]
+    assert (PROJECT_ROOT / "release-notes" / f"{tag}.md").is_file()
+    assert "reports-to-keep:" not in example
+
+
 def test_reusable_workflow_composes_its_own_action_and_pages():
     workflow = (PROJECT_ROOT / ".github/workflows/allure-history.yml").read_text(
         encoding="utf-8"
