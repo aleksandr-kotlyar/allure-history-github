@@ -2,6 +2,9 @@ import re
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+S3_CONCURRENCY = """    concurrency:
+      group: ${{ vars.ALLURE_HISTORY_S3_GROUP || 'allure-history-s3' }}
+      queue: max"""
 
 
 def test_pages_action_runs_pinned_public_core_image():
@@ -72,7 +75,7 @@ def test_project_ci_dogfoods_local_action_and_reusable_workflow():
     assert "uses: ./pages\n" in workflow
     assert "uses: $/pages\n" in workflow
     assert "uses: ./.github/workflows/allure-history.yml" in workflow
-    assert "uses: ./s3\n" in workflow and "uses: ./s3-index\n" in workflow
+    assert "uses: ./s3\n" in workflow
     assert "needs: [test_gate, action_smoke, s3_smoke]" in workflow.split("  release_action:", 1)[1]
     assert "github.event_name != 'pull_request' ||" in workflow
     assert "github.event.pull_request.head.repo.full_name == github.repository" in workflow
@@ -84,25 +87,57 @@ def test_project_ci_dogfoods_local_action_and_reusable_workflow():
 
 def test_publishers_and_workflow_forward_the_same_namespace_and_run_metadata():
     workflow = (PROJECT_ROOT / ".github/workflows/allure-history.yml").read_text()
+    s3_workflow = (PROJECT_ROOT / ".github/workflows/allure-history-s3.yml").read_text()
     pages = (PROJECT_ROOT / "pages/action.yml").read_text()
     s3 = (PROJECT_ROOT / "s3/action.yml").read_text()
     for name, env in (("default-namespace", "ALLURE_DEFAULT_NS"), ("report-name-format", "ALLURE_REPORT_NAME_FORMAT"),
                       ("upstream-sha", "ALLURE_UPSTREAM_SHA"), ("upstream-created-at", "ALLURE_UPSTREAM_CREATED_AT"),
                       ("build-name", "ALLURE_HISTORY_BUILD_NAME"), ("build-url", "ALLURE_HISTORY_BUILD_URL")):
         value = "${{ inputs." + name + " }}"
-        assert workflow.count(f"      {name}:\n") == 1
-        assert workflow.count(f"          {name}:") == 1
-        assert f"          {name}: {value}" in workflow
+        for publisher in (workflow, s3_workflow):
+            assert publisher.count(f"      {name}:\n") == 1
+            assert publisher.count(f"          {name}:") == 1
+            assert f"          {name}: {value}" in publisher
         for action in (pages, s3):
             assert f"  {name}:\n" in action and f"{env}: {value}" in action
         if not env.startswith("ALLURE_HISTORY_"):
             assert f"|{env}|" in pages
 
 
-def test_s3_smoke_uses_action_defaults_for_both_reports_and_preview():
+def test_s3_smoke_uses_action_defaults_for_both_reports():
     workflow = (PROJECT_ROOT / ".github/workflows/ci.yml").read_text()
     job = workflow.split("\n  s3_smoke:")[1].split("\n  publish_allure_history:")[0]
-    assert job.count("uses: ./s3\n") == 2
-    assert job.count("uses: ./s3-index\n") == 1
+    assert job.count("uses: ./s3\n") == 1
+    assert job.count("uses: $/s3\n") == 1
+    assert S3_CONCURRENCY in job
+    assert "cancel-in-progress: true" not in job
     assert "core-image:" not in job
     assert "docker build" not in job
+
+
+def test_s3_workflow_queues_the_whole_archive_and_scopes_credentials_to_publish():
+    workflow = (PROJECT_ROOT / ".github/workflows/allure-history-s3.yml").read_text()
+    config, job = workflow.split("jobs:\n  publish:\n")
+    assert S3_CONCURRENCY.replace("vars.", "inputs.concurrency-group || vars.") in job
+    assert "cancel-in-progress: true" not in workflow
+    before, publish = job.split("uses: $/s3\n")
+    assert "uses: actions/download-artifact@v8" in before
+    assert "name: ${{ inputs.allure-results-artifact }}" in before
+    assert "path: allure-results" in before
+    assert "secrets." not in before
+    for secret in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"):
+        assert f"      {secret}:\n" in config.split("    secrets:\n")[1]
+        assert secret + ": ${{ secrets." + secret + " }}" in publish
+    for name in ("s3-uri", "public-url", "environment", "group-path", "job-id", "allure-version"):
+        assert name + ": ${{ inputs." + name + " }}" in publish
+    assert "report-url: ${{ steps.report.outputs.report-url }}" in job
+    assert "value: ${{ jobs.publish.outputs.report-url }}" in config
+
+
+def test_s3_examples_share_one_queue_for_publish_and_cleanup():
+    readme = (PROJECT_ROOT / "README.md").read_text()
+    direct = readme.split("### Direct S3 action and cleanup")[1].split("## Shared inputs")[0]
+    publish, cleanup = direct.split("  cleanup:\n")
+    for example in (publish, cleanup):
+        assert S3_CONCURRENCY in example
+    assert "allure-history-s3 cleanup" in cleanup and "--apply" in cleanup

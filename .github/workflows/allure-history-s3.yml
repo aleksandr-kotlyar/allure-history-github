@@ -1,0 +1,102 @@
+name: Allure History for S3
+
+on:
+  workflow_call:
+    inputs:
+      s3-uri:
+        description: Dedicated S3 prefix for the entire archive.
+        type: string
+        required: true
+      public-url:
+        description: Public URL of the archive root.
+        type: string
+        required: true
+      concurrency-group:
+        description: Shared publication and cleanup queue for this archive.
+        type: string
+      aws-region:
+        type: string
+        default: us-east-1
+      s3-endpoint:
+        description: Optional API endpoint for S3-compatible storage.
+        type: string
+      allure-results-artifact:
+        type: string
+        default: allure-results
+      environment:
+        type: string
+        default: dev
+      group-path:
+        description: Relative report group. Defaults to environment/branch.
+        type: string
+      job-id:
+        description: Numeric snapshot ID. Defaults to the caller's run ID.
+        type: string
+      allure-version:
+        type: string
+      default-namespace:
+        type: string
+        default: master
+      report-name-format:
+        type: string
+        default: job
+      upstream-sha:
+        type: string
+      upstream-created-at:
+        type: string
+      build-url:
+        type: string
+      build-name:
+        type: string
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: true
+      AWS_SECRET_ACCESS_KEY:
+        required: true
+      AWS_SESSION_TOKEN:
+        required: false
+    outputs:
+      report-url:
+        description: Published URL of this run's report.
+        value: ${{ jobs.publish.outputs.report-url }}
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ${{ inputs.concurrency-group || vars.ALLURE_HISTORY_S3_GROUP || 'allure-history-s3' }}
+      queue: max
+    outputs:
+      report-url: ${{ steps.report.outputs.report-url }}
+    steps:
+      - name: Download Allure results
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.allure-results-artifact }}
+          path: allure-results
+
+      - name: Publish to S3
+        id: report
+        uses: $/s3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_DEFAULT_REGION: ${{ inputs.aws-region }}
+          AWS_ENDPOINT_URL_S3: ${{ inputs.s3-endpoint }}
+        with:
+          s3-uri: ${{ inputs.s3-uri }}
+          public-url: ${{ inputs.public-url }}
+          environment: ${{ inputs.environment }}
+          group-path: ${{ inputs.group-path }}
+          job-id: ${{ inputs.job-id }}
+          allure-version: ${{ inputs.allure-version }}
+          default-namespace: ${{ inputs.default-namespace }}
+          report-name-format: ${{ inputs.report-name-format }}
+          upstream-sha: ${{ inputs.upstream-sha }}
+          upstream-created-at: ${{ inputs.upstream-created-at }}
+          build-url: ${{ inputs.build-url }}
+          build-name: ${{ inputs.build-name }}

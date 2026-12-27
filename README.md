@@ -7,16 +7,14 @@ Choose the action by its path:
 | --- | --- |
 | GitHub Pages | `aleksandr-kotlyar/allure-history-github/pages@2026.14.1` |
 | S3 | `aleksandr-kotlyar/allure-history-github/s3@2026.14.1` |
-| Navigation for existing S3 reports | `aleksandr-kotlyar/allure-history-github/s3-index@2026.14.1` |
 
 The root action remains an alias for `/pages`. To upgrade from `2026.4.1`,
-change the tag and keep the existing Pages branch. The actions and reusable
-workflow pin Core `2026.14.0` and require Bash and Docker on a Linux AMD64
-runner. Use `core-image` only with a trusted image pinned by digest.
+change the tag and keep the existing Pages branch. Release `2026.14.1` pins Core
+`2026.14.0`. The development branch tests both destinations with the same
+Core digest. Use Bash and Docker on a Linux AMD64 runner. Use `core-image` only with a trusted image pinned by digest.
 It runs with the credentials supplied to the action.
 
-For S3, see [publish a report](#publish-a-report-to-s3) or
-[preview navigation](#preview-navigation-for-existing-s3-reports).
+For S3, see [publish a report](#publish-a-report-to-s3).
 
 Report generation, history, retention, and indexes come from
 [Allure History Core](https://github.com/aleksandr-kotlyar/allure-history-core).
@@ -127,22 +125,84 @@ ensure that the workflow uses the action from the selected workflow version.
 
 ## Publish a report to S3
 
-Run this step after tests produce `allure-results/`. Configure AWS credentials
-on the runner, for example via workload identity. For compatible storage set
-`AWS_ENDPOINT_URL_S3` to its API endpoint. Use a dedicated prefix below the
-bucket root and set `public-url` to the corresponding report URL.
-No Pages deployment or Git push token is needed.
+Use a dedicated `s3-uri` prefix and set `public-url` to the corresponding
+report URL. All writers under that prefix update shared navigation, even
+when `environment`, branch and `group-path` differ. Run publication and
+`cleanup --apply` in **one concurrency group in one repository**. GitHub
+cannot coordinate with other repositories, GitLab or a local CLI. Pause
+other writers before upgrading or running maintenance outside the queue.
+
+### Reusable S3 workflow
+
+Upload the `allure-results` artifact in your test job. Replace `<commit-sha>`
+with a trusted commit containing this workflow (added after `2026.14.1`).
 
 ```yaml
-- uses: aleksandr-kotlyar/allure-history-github/s3@2026.14.1
-  id: report
-  with:
-    s3-uri: s3://reports/team/project
-    public-url: https://reports.example.test/team/project
-    group-path: dev/${{ github.event.repository.name }}/${{ github.ref_name }}
-- run: echo "$REPORT_URL"
-  env:
-    REPORT_URL: ${{ steps.report.outputs.report-url }}
+jobs:
+  publish:
+    needs: tests
+    uses: aleksandr-kotlyar/allure-history-github/.github/workflows/allure-history-s3.yml@<commit-sha>
+    with:
+      s3-uri: s3://reports/team/project
+      public-url: https://reports.example.test/team/project
+      environment: dev
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+```
+
+The workflow calls `$/s3` at the same revision and returns `report-url`.
+Set `aws-region` (default `us-east-1`) and `s3-endpoint` as needed.
+`AWS_SESSION_TOKEN` is optional. Only publish trusted results.
+
+The job uses `concurrency-group`, then the caller's repository variable
+`ALLURE_HISTORY_S3_GROUP`, then `allure-history-s3`. Use different groups only
+for disjoint archives. Leave concurrency on the called job alone. Adding the
+same group to its caller can block publication. GitHub's
+[`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idconcurrency)
+keeps up to 100 pending jobs and cancels additional arrivals.
+
+### Direct S3 action and cleanup
+
+Composite actions and Core CLI commands cannot set job concurrency. When using
+`/s3` directly, add the same queue to both jobs. These examples assume a test
+artifact and AWS credentials configured on the runner. For compatible storage
+set `AWS_ENDPOINT_URL_S3`. Keep cleanup in a separate scheduled workflow with
+a trusted Core CLI installed. Preview the cutoff without `--apply` first.
+
+```yaml
+jobs:
+  publish:
+    needs: tests
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ${{ vars.ALLURE_HISTORY_S3_GROUP || 'allure-history-s3' }}
+      queue: max
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: allure-results
+          path: allure-results
+      - uses: aleksandr-kotlyar/allure-history-github/s3@2026.14.1
+        id: report
+        with:
+          s3-uri: s3://reports/team/project
+          public-url: https://reports.example.test/team/project
+          environment: dev
+```
+
+```yaml
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: ${{ vars.ALLURE_HISTORY_S3_GROUP || 'allure-history-s3' }}
+      queue: max
+    steps:
+      - run: |
+          allure-history-s3 cleanup --s3-uri s3://reports/team/project \
+            --path dev/main --before 2026-01-01T00:00:00Z --apply
 ```
 
 The publisher shares the Pages generation and PR comment inputs below.
@@ -152,46 +212,14 @@ It restores group history and updates navigation incrementally. The local
 `public-dir` contains a partial tree. For a CI artifact, retain
 `allure-history-output.json` and the report directory named by its `snapshot_dir` field.
 
-Use a clean workspace and unique numeric job IDs per group. Avoid overlapping
-prefixes and ensure the endpoint supports conditional writes and deletes.
-Pause publication and cleanup while upgrading all jobs that share a prefix.
-See the [Core S3 contract](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.14.0/README.md#publishing-reports-to-s3).
-
-S3 keeps all prior runs. Use `reports-to-keep` only for Pages. Schedule
-[`allure-history-s3 cleanup`](https://gitlab.com/aleksandr-kotlyar/allure-history-core/-/blob/2026.14.0/README.md#cleaning-up-s3-by-age)
-separately for each namespace. Publications to the same namespace serialize
-while different namespaces can run in parallel. If a replacement upload stops
-midway, retry the same ID to complete the report at its original URL.
-
-## Preview navigation for existing S3 reports
-
-Use the same AWS setup. This action works without test results and leaves
-reports in place. Review the generated HTML in `public-dir` before enabling
-`publish: true`.
-
-```yaml
-- uses: aleksandr-kotlyar/allure-history-github/s3-index@2026.14.1
-  id: navigation
-  with:
-    s3-uri: s3://reports/team/project
-    public-url: https://reports.example.test/team/project
-    publish: 'false'
-- uses: actions/upload-artifact@v7
-  if: always()
-  with:
-    name: allure-navigation-${{ github.run_attempt }}
-    path: ${{ steps.navigation.outputs.public-dir }}
-    retention-days: 30
-```
-
-Set `index-path` to a project or namespace to refresh that level alone.
-Use `/` for the root. Add `recursive: 'true'` to include descendants.
-Omit both inputs to keep the full-archive preview. `default-namespace` can change the selected
-project's primary link. Only `publish: 'true'` applies changes.
+Use a clean workspace and unique numeric job IDs per group. If an upload
+stops midway, retry the same ID to complete the report at its original URL.
+S3 keeps all prior runs until cleanup. `reports-to-keep` applies only to Pages.
+See the [Core S3 contract](https://github.com/aleksandr-kotlyar/allure-history-core#publishing-reports-to-s3).
 
 ## Shared inputs for Pages and S3
 
-Both publishers and the reusable Pages workflow accept these inputs.
+Both publishers and both reusable workflows accept these inputs.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
@@ -240,7 +268,7 @@ only for this report. Invalid versions and failed downloads stop publication.
 Pages keeps the 30 newest reports per group by default. Set
 `reports-to-keep: 0` to keep all Pages reports.
 
-The reusable workflow accepts the shared publishing inputs above, except
+The reusable Pages workflow accepts the shared publishing inputs above, except
 `results-dir`, `job-id`, and `github-token`. Instead, it downloads
 `allure-results-artifact` (default `allure-results`) and optional
 `job-id-artifact` (default `jobid`), and uses the caller's `GITHUB_TOKEN`.
@@ -300,10 +328,9 @@ pytest -m "not demo"
 CI runs `./pages` against an isolated bare Git repository, then runs the workflow's
 `$/pages` reference to verify a second report restores history.
 It checks both immutable snapshots, Allure trends, persistent storage, and
-returned outputs. The S3 smoke check publishes twice to Moto, verifies the
-downloaded CLI in stored HTML, checks both snapshots, history and `latest/`, then
-previews navigation. Successful runs on the allowed publishing branch also
-deploy the demo.
+returned outputs. The S3 smoke check publishes through `./s3` and `$/s3` to Moto and verifies the
+downloaded CLI in stored HTML, both snapshots, history, navigation and `latest/`.
+Successful runs on the allowed publishing branch also deploy the demo.
 
 The root `action.yml` mirrors `pages/action.yml` for the GitHub Marketplace
 listing. Tests check that both files stay identical.

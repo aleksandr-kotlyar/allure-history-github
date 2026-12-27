@@ -108,6 +108,9 @@ jobs:
 
   s3_smoke:
     needs: test_gate
+    concurrency:
+      group: ${{ vars.ALLURE_HISTORY_S3_GROUP || 'allure-history-s3' }}
+      queue: max
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -149,7 +152,7 @@ jobs:
         run: mv allure-s3 "$RUNNER_TEMP/first-snapshot" && rm -rf allure-results/history
 
       - name: Restore history and publish with the requested CLI
-        uses: ./s3
+        uses: $/s3
         id: report
         with:
           s3-uri: s3://reports/team/project
@@ -158,31 +161,20 @@ jobs:
           job-id: '1002'
           allure-version: '2.42.0'
 
-      - name: Preview navigation for the published reports
-        uses: ./s3-index
-        id: navigation
-        with:
-          s3-uri: s3://reports/team/project
-          public-url: https://reports.example.test/team/project
-
-      - name: Verify both stored reports, history, latest link and preview
+      - name: Verify both stored reports, history and published navigation
         env:
           REPORT_URL: ${{ steps.report.outputs.report-url }}
           PUBLIC_DIR: ${{ steps.report.outputs.public-dir }}
-          PREVIEW_DIR: ${{ steps.navigation.outputs.public-dir }}
         run: |
           test "$REPORT_URL" = https://reports.example.test/team/project/dev/main/job_1002/
           test -s "$PUBLIC_DIR/dev/main/job_1002/index.html"
-          test -s "$PREVIEW_DIR/index.html"
-          grep -Fq 'job_1001' "$PREVIEW_DIR/dev/main/index.html"
-          grep -Fq 'job_1002' "$PREVIEW_DIR/dev/main/index.html"
-          grep -Fq 'https://reports.example.test/team/project/dev/main/job_1002/' "$PREVIEW_DIR/dev/main/latest/index.html"
           docker exec -i moto python - <<'PY'
           import boto3, json
           s3 = boto3.client("s3")
-          prefix = "team/project/dev/main/"
-          def read(key):
-              return s3.get_object(Bucket="reports", Key=prefix + key)["Body"].read()
+          def read(key, group="dev/main/"):
+              return s3.get_object(Bucket="reports", Key="team/project/" + group + key)["Body"].read()
+          assert b'href="dev/"' in read("index.html", "")
+          assert b'href="main/"' in read("index.html", "dev/")
           assert b"'allureVersion': '2.42.0'" in read("job_1002/index.html")
           assert b"../job_1002/" in read("latest/index.html")
           trend = json.loads(read("history/history-trend.json"))

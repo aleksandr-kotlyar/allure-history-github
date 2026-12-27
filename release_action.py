@@ -27,7 +27,7 @@ def check_version(tag, published):
 
 
 def check_pins(digest):
-    for path in ("action.yml", "pages/action.yml", "s3/action.yml", "s3-index/action.yml",
+    for path in ("action.yml", "pages/action.yml", "s3/action.yml",
                  ".github/workflows/allure-history.yml"):
         if PIN.findall(Path(path).read_text()) != [digest]:
             raise ValueError(f"{path} must pin {IMAGE}@{digest}")
