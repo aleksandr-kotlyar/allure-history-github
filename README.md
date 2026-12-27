@@ -166,11 +166,12 @@ midway, retry the same ID to complete the report at its original URL.
 ## Preview navigation for existing S3 reports
 
 Use the same AWS setup. This action works without test results and leaves
-reports in place. Review `public-dir` and `plan-path` before enabling
-`publish: true`. Keep the entire navigation directory for recovery.
+reports in place. Review the generated HTML in `public-dir` before enabling
+`publish: true`.
 
 ```yaml
 - uses: aleksandr-kotlyar/allure-history-github/s3-index@2026.14.1
+  id: navigation
   with:
     s3-uri: s3://reports/team/project
     public-url: https://reports.example.test/team/project
@@ -179,8 +180,7 @@ reports in place. Review `public-dir` and `plan-path` before enabling
   if: always()
   with:
     name: allure-navigation-${{ github.run_attempt }}
-    path: allure-navigation/
-    include-hidden-files: true
+    path: ${{ steps.navigation.outputs.public-dir }}
     retention-days: 30
 ```
 
@@ -188,10 +188,6 @@ Set `index-path` to a project or namespace to refresh that level alone.
 Use `/` for the root. Add `recursive: 'true'` to include descendants.
 Omit both inputs to keep the full-archive preview. `default-namespace` can change the selected
 project's primary link. Only `publish: 'true'` applies changes.
-
-To roll back navigation, stop writers, restore the publishing run's artifact
-under `allure-navigation/` and run `allure-history-s3 rollback --plan allure-navigation/plan.json`
-with the same Core image and AWS configuration. This cannot recover expired reports.
 
 ## Shared inputs for Pages and S3
 

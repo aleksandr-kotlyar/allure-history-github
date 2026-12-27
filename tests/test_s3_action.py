@@ -30,10 +30,10 @@ def run_action(tmp_path, publish, *, fail_publish=False, path="", recursive="fal
         "import json, os, sys\n"
         "from pathlib import Path\n"
         "with open(os.environ['CLI_LOG'], 'a') as log: log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
-        "if sys.argv[1] == 'index':\n"
+        "if sys.argv[1] in ('index', 'refresh-gui'):\n"
         "    Path('allure-navigation/public').mkdir(parents=True)\n"
-        "    Path('allure-navigation/plan.json').write_text('{}')\n"
-        "elif os.environ.get('FAIL_PUBLISH') == 'true': sys.exit(7)\n"
+        "    Path('allure-navigation/public/index.html').write_text('<html></html>')\n"
+        "if sys.argv[1] == 'refresh-gui' and os.environ.get('FAIL_PUBLISH') == 'true': sys.exit(7)\n"
     )
     cli.chmod(0o755)
     home = tmp_path / "home"
@@ -57,8 +57,8 @@ def run_action(tmp_path, publish, *, fail_publish=False, path="", recursive="fal
     return result, workspace
 
 
-@pytest.mark.parametrize("publish", ["false", "true"])
-def test_action_delegates_to_core_and_preserves_standard_aws_configuration(tmp_path, publish):
+@pytest.mark.parametrize("publish,command", [("false", "index"), ("true", "refresh-gui")])
+def test_action_delegates_to_core_and_preserves_standard_aws_configuration(tmp_path, publish, command):
     result, workspace = run_action(tmp_path, publish)
     assert result.returncode == 0, result.stderr
     args = json.loads((tmp_path / "docker.json").read_text())
@@ -70,18 +70,17 @@ def test_action_delegates_to_core_and_preserves_standard_aws_configuration(tmp_p
     assert f"{tmp_path}/home/.aws:{tmp_path}/home/.aws:ro" in args
     assert f"{tmp_path}/identity token:{tmp_path}/identity token:ro" in args
     commands = [json.loads(line) for line in (tmp_path / "cli.jsonl").read_text().splitlines()]
-    assert commands[0] == ["index", "--s3-uri", "s3://reports/team with spaces", "--public-url",
-                            "https://reports.test/custom", "--public-title", "Team reports",
-                            "--output-dir", "allure-navigation"]
-    assert commands[1:] == ([["publish", "--plan", "allure-navigation/plan.json"]] if publish == "true" else [])
-    assert (workspace / "allure-navigation/plan.json").exists()
-    assert "plan-path=allure-navigation/plan.json" in (tmp_path / "outputs").read_text()
+    assert commands == [[command, "--s3-uri", "s3://reports/team with spaces", "--public-url",
+                         "https://reports.test/custom", "--public-title", "Team reports",
+                         "--output-dir", "allure-navigation"]]
+    assert (workspace / "allure-navigation/public/index.html").is_file()
+    assert (tmp_path / "outputs").read_text() == "public-dir=allure-navigation/public\n"
 
 
-def test_failed_publication_fails_action_and_preserves_recovery_files(tmp_path):
+def test_failed_publication_fails_action_and_preserves_preview(tmp_path):
     result, workspace = run_action(tmp_path, "true", fail_publish=True)
     assert result.returncode == 7
-    assert (workspace / "allure-navigation/plan.json").exists()
+    assert (workspace / "allure-navigation/public/index.html").is_file()
 
 
 def test_invalid_publish_value_fails_before_docker_is_called(tmp_path):
@@ -111,8 +110,8 @@ def test_scoped_navigation_preserves_arguments_and_default_namespace(tmp_path, p
     for name in ("ALLURE_HISTORY_INDEX_PATH", "ALLURE_HISTORY_INDEX_RECURSIVE", "ALLURE_DEFAULT_NS"):
         assert name in args
     commands = [json.loads(line) for line in (tmp_path / "cli.jsonl").read_text().splitlines()]
+    assert len(commands) == 1 and commands[0][0] == "refresh-gui"
     assert commands[0][-4:] == ["--path", path, "--recursive", recursive]
-    assert commands[1:] == [["publish", "--plan", "allure-navigation/plan.json"]]
 
 
 def test_recursive_without_path_cannot_publish_the_whole_archive(tmp_path):

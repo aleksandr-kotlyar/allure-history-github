@@ -11,7 +11,7 @@ esac
 
 cd "$GITHUB_WORKSPACE"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  printf 'public-dir=allure-navigation/public\nplan-path=allure-navigation/plan.json\n' >> "$GITHUB_OUTPUT"
+  printf 'public-dir=allure-navigation/public\n' >> "$GITHUB_OUTPUT"
 fi
 
 docker_args=(run --rm --user "$(id -u):$(id -g)"
@@ -42,12 +42,13 @@ docker "${docker_args[@]}" --entrypoint sh -- "$ALLURE_HISTORY_CORE_IMAGE" -ec '
     echo "recursive requires index-path" >&2
     exit 1
   fi
-  allure-history-s3 index \
+  command=index
+  if [ "$ALLURE_HISTORY_S3_PUBLISH" = true ]; then
+    command=refresh-gui
+  fi
+  allure-history-s3 "$command" \
     --s3-uri "$ALLURE_HISTORY_S3_URI" \
     --public-url "$ALLURE_HISTORY_S3_PUBLIC_URL" \
     --public-title "$ALLURE_HISTORY_PUBLIC_TITLE" \
     --output-dir allure-navigation "$@"
-  if [ "$ALLURE_HISTORY_S3_PUBLISH" = true ]; then
-    allure-history-s3 publish --plan allure-navigation/plan.json
-  fi
 '
