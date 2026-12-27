@@ -20,7 +20,7 @@ def test_invalid_or_skipped_version(tag):
         release.check_version(tag, [])
 
 
-PINS = ("action.yml", "pages/action.yml", "s3/action.yml", "s3-index/action.yml",
+PINS = ("action.yml", "pages/action.yml", "s3/action.yml",
         ".github/workflows/allure-history.yml")
 
 

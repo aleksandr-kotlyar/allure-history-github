@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- Publish an Allure results artifact through `allure-history-s3.yml`. The job
+  uses the repository variable `ALLURE_HISTORY_S3_GROUP` or `allure-history-s3`
+  by default. Give direct `/s3` jobs and cleanup jobs the same concurrency group
+  for every branch and environment in the archive.
+
+### Removed
+
+- Removed the standalone `/s3-index` action. The `/s3` publisher updates
+  navigation with each report. Remove separate navigation steps when upgrading.
+
 ## 2026.14.1
 
 ### Added
