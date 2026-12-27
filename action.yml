@@ -9,7 +9,7 @@ branding:
 inputs:
   core-image:
     description: Tested Core image. Override only with a trusted compatible image.
-    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:5bc2b21f5139f5da548b5163a285647162d38d710a699dc8435643370efa6ead
+    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:eac2fc8a6d3670bc79eab82ef137494893f85f938ab76ed4dc3e495b84283657
   github-token:
     description: Token with contents write permission for the report storage branch.
     default: ${{ github.token }}

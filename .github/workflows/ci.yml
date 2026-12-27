@@ -169,11 +169,14 @@ jobs:
         env:
           REPORT_URL: ${{ steps.report.outputs.report-url }}
           PUBLIC_DIR: ${{ steps.report.outputs.public-dir }}
-          PLAN: ${{ steps.navigation.outputs.plan-path }}
+          PREVIEW_DIR: ${{ steps.navigation.outputs.public-dir }}
         run: |
           test "$REPORT_URL" = https://reports.example.test/team/project/dev/main/job_1002/
           test -s "$PUBLIC_DIR/dev/main/job_1002/index.html"
-          test -s "$PLAN"
+          test -s "$PREVIEW_DIR/index.html"
+          grep -Fq 'job_1001' "$PREVIEW_DIR/dev/main/index.html"
+          grep -Fq 'job_1002' "$PREVIEW_DIR/dev/main/index.html"
+          grep -Fq 'https://reports.example.test/team/project/dev/main/job_1002/' "$PREVIEW_DIR/dev/main/latest/index.html"
           docker exec -i moto python - <<'PY'
           import boto3, json
           s3 = boto3.client("s3")

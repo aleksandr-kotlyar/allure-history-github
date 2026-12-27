@@ -5,7 +5,7 @@ author: Aleksandr Kotlyar
 inputs:
   core-image:
     description: Tested Core image for S3 navigation. Override only with a trusted compatible image.
-    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:5bc2b21f5139f5da548b5163a285647162d38d710a699dc8435643370efa6ead
+    default: ghcr.io/aleksandr-kotlyar/allure-history-core@sha256:eac2fc8a6d3670bc79eab82ef137494893f85f938ab76ed4dc3e495b84283657
   s3-uri:
     description: S3 bucket or prefix containing existing Allure reports.
     required: true
@@ -25,7 +25,7 @@ inputs:
     description: Override the primary namespace of the selected project.
     default: ''
   publish:
-    description: Publish the prepared navigation; false creates only preview and rollback files.
+    description: Set to true to publish navigation. By default, the action only generates an HTML preview.
     default: 'false'
   show-intro:
     description: Show the project-summary banner above the navigation.
@@ -35,9 +35,6 @@ outputs:
   public-dir:
     description: Local navigation preview directory.
     value: ${{ steps.navigation.outputs.public-dir }}
-  plan-path:
-    description: Plan file; retain its entire parent directory for rollback.
-    value: ${{ steps.navigation.outputs.plan-path }}
 
 runs:
   using: composite
