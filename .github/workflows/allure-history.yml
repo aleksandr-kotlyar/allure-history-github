@@ -88,6 +88,10 @@ on:
         required: false
         type: string
         default: ""
+    outputs:
+      report-url:
+        description: Immutable URL of this run's Allure report.
+        value: ${{ jobs.publish-allure-history.outputs.report-url }}
 
 permissions:
   contents: write
@@ -102,6 +106,8 @@ concurrency:
 jobs:
   publish-allure-history:
     runs-on: ubuntu-24.04
+    outputs:
+      report-url: ${{ steps.report.outputs.report-url }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

@@ -47,7 +47,11 @@ def test_reusable_workflow_composes_its_own_action_and_pages():
         encoding="utf-8"
     )
 
-    assert "uses: $/pages\n" in workflow
+    config, job = workflow.split("jobs:\n  publish-allure-history:\n")
+    assert "id: report\n        uses: $/pages" in job
+    assert "report-url: ${{ steps.report.outputs.report-url }}" in job
+    assert "    outputs:\n      report-url:\n" in config
+    assert "value: ${{ jobs.publish-allure-history.outputs.report-url }}" in config
     assert "          core-image: ${{ inputs.core-image }}" in workflow
     assert "      allure-version:\n" in workflow
     assert "          allure-version: ${{ inputs.allure-version }}" in workflow
